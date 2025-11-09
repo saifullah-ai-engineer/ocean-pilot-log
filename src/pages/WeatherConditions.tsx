@@ -62,46 +62,42 @@ const WeatherConditions = () => {
 
     setLoading(true);
     try {
-      // Geocode location
-      const geocodeUrl = `http://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(locationSearch)}&limit=1&appid=4984c38191a36c76119d25ab944f1a1a`;
-      const geocodeResponse = await fetch(geocodeUrl);
-      
-      if (!geocodeResponse.ok) {
-        throw new Error("Failed to find location");
-      }
+      // Fetch marine weather data with location name
+      const { data, error } = await supabase.functions.invoke('marine-weather', {
+        body: { location: locationSearch.trim() }
+      });
 
-      const geocodeData = await geocodeResponse.json();
-      
-      if (!geocodeData || geocodeData.length === 0) {
-        toast({
-          title: "Location not found",
-          description: `Could not find location: ${locationSearch}`,
-          variant: "destructive"
-        });
+      if (error) {
+        if (error.message?.includes("Could not find location")) {
+          toast({
+            title: "Location not found",
+            description: `Could not find location: ${locationSearch}`,
+            variant: "destructive"
+          });
+        } else {
+          throw error;
+        }
         setLoading(false);
         return;
       }
 
-      const { lat, lon, name, country } = geocodeData[0];
-      setLocationLat(lat.toString());
-      setLocationLng(lon.toString());
-      setLocationName(`${name}, ${country}`);
-
-      // Fetch marine weather data
-      const { data, error } = await supabase.functions.invoke('marine-weather', {
-        body: { lat, lon }
-      });
-
-      if (error) throw error;
-
       if (data) {
         const hourly = data.hourly || {};
         const daily = data.daily || {};
+        const coords = data.coordinates || {};
+        const locationInfo = data.location || locationSearch;
+        
+        // Update coordinates
+        if (coords.lat && coords.lon) {
+          setLocationLat(coords.lat.toString());
+          setLocationLng(coords.lon.toString());
+        }
+        setLocationName(locationInfo);
         
         const currentWaveHeight = hourly.wave_height ? hourly.wave_height[0] : 0;
         const maxWaveHeight = daily.wave_height_max ? daily.wave_height_max[0] : 0;
         const windWaveHeight = hourly.wind_wave_height ? hourly.wind_wave_height[0] : 0;
-        const windSpeed = hourly.wind_wave_peak_period ? hourly.wind_wave_peak_period[0] * 0.5 : 15; // Approximate wind speed from period
+        const maxWindWaveHeight = daily.wind_wave_height_max ? daily.wind_wave_height_max[0] : 0;
         
         // Determine status based on wave height
         let waveStatus = "Calm";
@@ -140,18 +136,18 @@ const WeatherConditions = () => {
             color: maxWaveHeight > 3 ? "text-red-500" : "text-green-500"
           },
           {
-            label: "Wave Period",
-            value: `${(hourly.wind_wave_peak_period?.[0] || 0).toFixed(1)}s`,
-            unit: "seconds",
+            label: "Max Wind Wave",
+            value: `${maxWindWaveHeight.toFixed(2)}m`,
+            unit: "meters (24h max)",
             icon: Cloud,
-            status: "Normal",
-            color: "text-blue-500"
+            status: maxWindWaveHeight > 2.5 ? "High" : "Normal",
+            color: maxWindWaveHeight > 2.5 ? "text-yellow-500" : "text-blue-500"
           }
         ]);
 
         toast({
           title: "Weather data loaded",
-          description: `Live marine conditions for ${name}, ${country}`
+          description: `Live marine conditions for ${locationInfo}`
         });
       }
     } catch (error) {
