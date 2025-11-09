@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ArrowLeft, AlertTriangle, Ship, Waves, Anchor } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
+import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 
 interface HazardData {
   name: string;
@@ -15,17 +17,61 @@ interface HazardData {
 
 const HazardDetector = () => {
   const [selectedPort, setSelectedPort] = useState("Singapore");
-  const [hazards, setHazards] = useState<HazardData[]>([
-    { name: "Piracy Risk", risk: 24, description: "Moderate piracy activity in surrounding waters", icon: AlertTriangle },
-    { name: "Storm Risk", risk: 12, description: "Low probability of severe weather in next 48h", icon: Waves },
-    { name: "Shallow Water Risk", risk: 8, description: "Safe depth clearance for most vessels", icon: Anchor },
-    { name: "Port Congestion", risk: 45, description: "High traffic - expect 2-4 hour delays", icon: Ship },
-  ]);
+  const [shipDraft, setShipDraft] = useState(15);
+  const [hazards, setHazards] = useState<HazardData[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const { toast } = useToast();
 
   const ports = [
     "Singapore", "Shanghai", "Rotterdam", "Hamburg", "Los Angeles",
     "New York", "Tokyo", "Dubai", "Mumbai", "Hong Kong"
   ];
+
+  const iconMap: Record<string, any> = {
+    "AlertTriangle": AlertTriangle,
+    "Ship": Ship,
+    "Waves": Waves,
+    "Anchor": Anchor,
+  };
+
+  // Fetch hazards when port changes
+  useEffect(() => {
+    const fetchHazards = async () => {
+      setIsLoading(true);
+      try {
+        const { data, error } = await supabase.functions.invoke('hazard-detection', {
+          body: { portName: selectedPort, shipDraft }
+        });
+
+        if (error) throw error;
+
+        if (data?.hazards) {
+          const mappedHazards = data.hazards.map((h: any) => ({
+            ...h,
+            icon: iconMap[h.icon] || AlertTriangle
+          }));
+          setHazards(mappedHazards);
+        } else {
+          setHazards([]);
+        }
+      } catch (error) {
+        console.error('Error fetching hazards:', error);
+        toast({
+          title: "Error",
+          description: "Failed to fetch hazard data. Please try again.",
+          variant: "destructive"
+        });
+        // Fallback data
+        setHazards([
+          { name: "Data Unavailable", risk: 0, description: "Unable to fetch hazard information", icon: AlertTriangle }
+        ]);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchHazards();
+  }, [selectedPort, shipDraft, toast]);
 
   const getRiskColor = (risk: number) => {
     if (risk < 20) return "text-green-500";
@@ -82,7 +128,16 @@ const HazardDetector = () => {
           <div className="grid gap-6">
             <h2 className="text-2xl font-bold">Risk Analysis for {selectedPort}</h2>
             
-            {hazards.map((hazard, idx) => {
+            {isLoading ? (
+              <Card className="p-6 bg-card/80 backdrop-blur text-center">
+                <p className="text-muted-foreground">Loading hazard data...</p>
+              </Card>
+            ) : hazards.length === 0 ? (
+              <Card className="p-6 bg-card/80 backdrop-blur text-center">
+                <p className="text-muted-foreground">No hazards detected - safe passage</p>
+              </Card>
+            ) : (
+              hazards.map((hazard, idx) => {
               const Icon = hazard.icon;
               return (
                 <Card key={idx} className="p-6 bg-card/80 backdrop-blur border-border hover:border-primary/50 transition-colors">
@@ -108,7 +163,8 @@ const HazardDetector = () => {
                   <Progress value={hazard.risk} className="h-2" />
                 </Card>
               );
-            })}
+            })
+            )}
           </div>
 
           {/* Overall Assessment */}

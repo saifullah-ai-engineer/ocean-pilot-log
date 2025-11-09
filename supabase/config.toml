@@ -1,1 +1,10 @@
 project_id = "xfmcpiapcioheuhtnfmr"
+
+[functions.marine-weather]
+verify_jwt = false
+
+[functions.hazard-detection]
+verify_jwt = false
+
+[functions.ai-captain]
+verify_jwt = false

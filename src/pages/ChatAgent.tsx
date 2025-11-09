@@ -4,8 +4,11 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { ArrowLeft, Send, Ship } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 
 const ChatAgent = () => {
+  const { toast } = useToast();
   const [messages, setMessages] = useState<Array<{ role: string; content: string }>>([
     {
       role: "assistant",
@@ -23,21 +26,32 @@ const ChatAgent = () => {
     setInput("");
     setIsLoading(true);
 
-    // Simulated AI response - Replace with actual AI integration
-    setTimeout(() => {
-      const responses = [
-        "Based on current conditions, I recommend the Great Circle route with a slight deviation to avoid the storm system near 45°N.",
-        "Port congestion at Singapore is currently moderate. I suggest arriving during the 06:00-10:00 window for faster processing.",
-        "The fastest safe route from Singapore to Hamburg via Suez Canal is approximately 8,000 nautical miles, taking 18-20 days at 18 knots.",
-        "Current piracy risk in the Gulf of Aden is low but I recommend joining a convoy and maintaining 18+ knots through the corridor.",
-      ];
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-captain', {
+        body: { question: input }
+      });
+
+      if (error) throw error;
+
       const aiMessage = {
         role: "assistant",
-        content: responses[Math.floor(Math.random() * responses.length)]
+        content: data.answer || "I apologize, I couldn't generate a response. Please try again."
       };
       setMessages(prev => [...prev, aiMessage]);
+    } catch (error) {
+      console.error('Error calling AI Captain:', error);
+      toast({
+        title: "Error",
+        description: "Failed to get response from AI Captain. Please try again.",
+        variant: "destructive"
+      });
+      setMessages(prev => [...prev, {
+        role: "assistant",
+        content: "I apologize, I'm having trouble responding right now. Please try again."
+      }]);
+    } finally {
       setIsLoading(false);
-    }, 1000);
+    }
   };
 
   return (
