@@ -220,7 +220,12 @@ const LiveMap = () => {
           {/* Map Display */}
           <div className="lg:col-span-2 space-y-6">
             <Card className="p-6 bg-card/80 backdrop-blur min-h-[600px]">
-              <MapView ports={ports} routes={routes} selectedVesselId={selectedVessel} />
+              <MapView 
+                ports={ports} 
+                routes={routes} 
+                selectedVesselId={selectedVessel}
+                vessels={vessels}
+              />
             </Card>
 
             {/* Legend */}
