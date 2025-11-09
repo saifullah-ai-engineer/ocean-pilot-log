@@ -2,17 +2,20 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft, Ship, Navigation, Loader2, Map as MapIcon } from "lucide-react";
+import { ArrowLeft, Ship, Navigation, Loader2, Map as MapIcon, CloudRain, Eye, EyeOff } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import MapView from "@/components/MapView";
+import WeatherLayer from "@/components/WeatherLayer";
+import LocationInput from "@/components/LocationInput";
 
 const LiveMap = () => {
   const [selectedVessel, setSelectedVessel] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [routes, setRoutes] = useState<any[]>([]);
+  const [showWeather, setShowWeather] = useState(false);
   const { toast } = useToast();
 
   // Form state
@@ -140,21 +143,21 @@ const LiveMap = () => {
           <Card className="lg:col-span-1 p-6 bg-card/80 backdrop-blur h-fit space-y-4">
             <h2 className="text-lg font-bold mb-4">Route Optimizer</h2>
             
-            <div className="space-y-2">
-              <Label>Origin (Lat, Lng)</Label>
-              <div className="flex gap-2">
-                <Input type="number" value={originLat} onChange={(e) => setOriginLat(e.target.value)} placeholder="Lat" />
-                <Input type="number" value={originLng} onChange={(e) => setOriginLng(e.target.value)} placeholder="Lng" />
-              </div>
-            </div>
+            <LocationInput
+              label="Origin"
+              latValue={originLat}
+              lngValue={originLng}
+              onLatChange={setOriginLat}
+              onLngChange={setOriginLng}
+            />
 
-            <div className="space-y-2">
-              <Label>Destination (Lat, Lng)</Label>
-              <div className="flex gap-2">
-                <Input type="number" value={destLat} onChange={(e) => setDestLat(e.target.value)} placeholder="Lat" />
-                <Input type="number" value={destLng} onChange={(e) => setDestLng(e.target.value)} placeholder="Lng" />
-              </div>
-            </div>
+            <LocationInput
+              label="Destination"
+              latValue={destLat}
+              lngValue={destLng}
+              onLatChange={setDestLat}
+              onLngChange={setDestLng}
+            />
 
             <div className="space-y-2">
               <Label>Vessel Name</Label>
@@ -235,13 +238,32 @@ const LiveMap = () => {
           </Card>
 
           {/* Map Display */}
-          <div className="lg:col-span-2 space-y-6">
-            <Card className="p-6 bg-card/80 backdrop-blur min-h-[600px]">
+          <div className="lg:col-span-2 space-y-6 relative">
+            <Card className="p-6 bg-card/80 backdrop-blur min-h-[600px] relative">
+              <div className="absolute top-4 right-4 z-10">
+                <Button
+                  variant={showWeather ? "secondary" : "outline"}
+                  size="sm"
+                  onClick={() => setShowWeather(!showWeather)}
+                  className="gap-2"
+                >
+                  {showWeather ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  <CloudRain className="h-4 w-4" />
+                  Weather
+                </Button>
+              </div>
+              
               <MapView 
                 ports={ports} 
                 routes={routes} 
                 selectedVesselId={selectedVessel}
                 vessels={vessels}
+              />
+              
+              <WeatherLayer 
+                routes={routes} 
+                visible={showWeather}
+                onToggle={() => setShowWeather(!showWeather)}
               />
             </Card>
 

@@ -2,9 +2,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ArrowLeft, Cloud, Waves, Wind, Thermometer } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useState } from "react";
+import LocationInput from "@/components/LocationInput";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
 
 const WeatherConditions = () => {
-  const weatherData = [
+  const [locationLat, setLocationLat] = useState("1.3521");
+  const [locationLng, setLocationLng] = useState("103.8198");
+  const [weatherData, setWeatherData] = useState([
     {
       label: "Wave Height",
       value: "3.2m",
@@ -37,7 +43,8 @@ const WeatherConditions = () => {
       status: "Slight",
       color: "text-green-500"
     }
-  ];
+  ]);
+  const { toast } = useToast();
 
   const forecast = [
     { time: "00:00", wave: 2.8, wind: 15, temp: 24 },
@@ -69,6 +76,17 @@ const WeatherConditions = () => {
       {/* Content */}
       <div className="container mx-auto px-4 py-8">
         <div className="max-w-6xl mx-auto space-y-6">
+          {/* Location Input */}
+          <Card className="p-6 bg-card/80 backdrop-blur">
+            <LocationInput
+              label="Weather Location"
+              latValue={locationLat}
+              lngValue={locationLng}
+              onLatChange={setLocationLat}
+              onLngChange={setLocationLng}
+            />
+          </Card>
+
           {/* Current Conditions */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             {weatherData.map((item, idx) => {

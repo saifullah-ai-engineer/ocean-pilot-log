@@ -7,6 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import LocationInput from "@/components/LocationInput";
 
 interface HazardData {
   name: string;
@@ -17,6 +20,8 @@ interface HazardData {
 
 const HazardDetector = () => {
   const [selectedPort, setSelectedPort] = useState("Singapore");
+  const [portLat, setPortLat] = useState("1.3521");
+  const [portLng, setPortLng] = useState("103.8198");
   const [shipDraft, setShipDraft] = useState(15);
   const [hazards, setHazards] = useState<HazardData[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -109,19 +114,46 @@ const HazardDetector = () => {
         <div className="max-w-4xl mx-auto space-y-6">
           {/* Port Selection */}
           <Card className="p-6 bg-card/80 backdrop-blur">
-            <h2 className="text-xl font-semibold mb-4">Select Destination Port</h2>
-            <Select value={selectedPort} onValueChange={setSelectedPort}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select a port" />
-              </SelectTrigger>
-              <SelectContent>
-                {ports.map((port) => (
-                  <SelectItem key={port} value={port}>
-                    {port}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <h2 className="text-xl font-semibold mb-4">Port Configuration</h2>
+            
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="port-select">Select Port</Label>
+                <Select value={selectedPort} onValueChange={setSelectedPort}>
+                  <SelectTrigger id="port-select">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ports.map((port) => (
+                      <SelectItem key={port} value={port}>
+                        {port}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <LocationInput
+                label="Port Location (Override)"
+                latValue={portLat}
+                lngValue={portLng}
+                onLatChange={setPortLat}
+                onLngChange={setPortLng}
+              />
+
+              <div className="space-y-2">
+                <Label htmlFor="draft-input">Ship Draft (meters)</Label>
+                <Input
+                  id="draft-input"
+                  type="number"
+                  value={shipDraft}
+                  onChange={(e) => setShipDraft(Number(e.target.value))}
+                  min={1}
+                  max={30}
+                  step={0.5}
+                />
+              </div>
+            </div>
           </Card>
 
           {/* Hazard Analysis */}
