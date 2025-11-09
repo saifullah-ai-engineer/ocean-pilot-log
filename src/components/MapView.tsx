@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import maplibregl from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
-import { Ship, AlertTriangle, Anchor } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+
+const GOOGLE_MAPS_API_KEY = 'AIzaSyBNyOBBAK7PLDlFxMBxTAZE2Ots6lhftK0';
 
 interface Port {
   name: string;
@@ -34,138 +33,65 @@ interface MapViewProps {
 
 const MapView = ({ ports = [], routes = [], selectedVesselId = null, vessels: initialVessels = [] }: MapViewProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
-  const map = useRef<maplibregl.Map | null>(null);
+  const map = useRef<google.maps.Map | null>(null);
   const [vessels, setVessels] = useState<Vessel[]>(initialVessels);
-  const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const markersRef = useRef<Map<string, google.maps.Marker>>(new Map());
+  const polylinesRef = useRef<google.maps.Polyline[]>([]);
+  const [isLoaded, setIsLoaded] = useState(false);
 
-  // Create custom marker elements
-  const createShipMarker = () => {
-    const el = document.createElement('div');
-    el.className = 'ship-marker';
-    el.innerHTML = `
-      <div style="
-        background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary) / 0.8));
-        border-radius: 50%;
-        width: 40px;
-        height: 40px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 4px 12px hsl(var(--primary) / 0.4);
-        border: 3px solid hsl(var(--background));
-        cursor: pointer;
-        transition: transform 0.2s;
-      ">
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
-          <path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>
-          <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/>
-          <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/>
-          <path d="M12 10v4"/>
-          <path d="M12 2v3"/>
-        </svg>
-      </div>
-    `;
-    el.addEventListener('mouseenter', () => {
-      el.style.transform = 'scale(1.1)';
-    });
-    el.addEventListener('mouseleave', () => {
-      el.style.transform = 'scale(1)';
-    });
-    return el;
-  };
-
-  const createHazardMarker = () => {
-    const el = document.createElement('div');
-    el.className = 'hazard-marker';
-    el.innerHTML = `
-      <div style="
-        background: linear-gradient(135deg, #ff4444, #cc0000);
-        border-radius: 50%;
-        width: 36px;
-        height: 36px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 4px 12px rgba(255, 68, 68, 0.4);
-        border: 3px solid hsl(var(--background));
-        cursor: pointer;
-        animation: pulse 2s infinite;
-      ">
-        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
-          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
-          <path d="M12 9v4"/>
-          <path d="M12 17h.01"/>
-        </svg>
-      </div>
-      <style>
-        @keyframes pulse {
-          0%, 100% { box-shadow: 0 4px 12px rgba(255, 68, 68, 0.4); }
-          50% { box-shadow: 0 4px 20px rgba(255, 68, 68, 0.8); }
-        }
-      </style>
-    `;
-    return el;
-  };
-
-  const createPortMarker = () => {
-    const el = document.createElement('div');
-    el.className = 'port-marker';
-    el.innerHTML = `
-      <div style="
-        background: hsl(var(--accent));
-        border-radius: 50%;
-        width: 16px;
-        height: 16px;
-        border: 3px solid hsl(var(--background));
-        box-shadow: 0 2px 8px hsl(var(--accent) / 0.4);
-        cursor: pointer;
-        transition: all 0.2s;
-      "></div>
-    `;
-    el.addEventListener('mouseenter', () => {
-      el.querySelector('div')!.style.transform = 'scale(1.3)';
-    });
-    el.addEventListener('mouseleave', () => {
-      el.querySelector('div')!.style.transform = 'scale(1)';
-    });
-    return el;
-  };
-
+  // Initialize Google Maps
   useEffect(() => {
-    if (!mapContainer.current || map.current) return;
+    // Check if Google Maps script is already loaded
+    if (window.google && window.google.maps) {
+      initializeMap();
+      return;
+    }
 
-    map.current = new maplibregl.Map({
-      container: mapContainer.current,
-      style: {
-        version: 8,
-        sources: {
-          'raster-tiles': {
-            type: 'raster',
-            tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-            tileSize: 256,
-            attribution: '© OpenStreetMap contributors'
-          }
-        },
-        layers: [{
-          id: 'simple-tiles',
-          type: 'raster',
-          source: 'raster-tiles',
-          minzoom: 0,
-          maxzoom: 22
-        }],
-        glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf'
-      },
-      center: [67.0011, 24.8607], // Karachi coordinates
-      zoom: 3,
-      pitch: 0,
-      bearing: 0
-    });
+    // Load Google Maps script
+    const script = document.createElement('script');
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_MAPS_API_KEY}&libraries=places,geometry`;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      initializeMap();
+    };
+    script.onerror = () => {
+      console.error('Error loading Google Maps');
+    };
+    document.head.appendChild(script);
 
-    map.current.addControl(new maplibregl.NavigationControl(), 'top-right');
-    map.current.addControl(new maplibregl.FullscreenControl(), 'top-right');
+    function initializeMap() {
+      setIsLoaded(true);
+      
+      if (mapContainer.current && !map.current) {
+        map.current = new google.maps.Map(mapContainer.current, {
+          center: { lat: 24.8607, lng: 67.0011 }, // Karachi
+          zoom: 3,
+          mapTypeId: google.maps.MapTypeId.SATELLITE,
+          styles: [
+            {
+              featureType: 'water',
+              elementType: 'geometry',
+              stylers: [{ color: '#193341' }]
+            },
+            {
+              featureType: 'landscape',
+              elementType: 'geometry',
+              stylers: [{ color: '#2c5a71' }]
+            }
+          ]
+        });
+      }
+    }
 
     return () => {
-      map.current?.remove();
+      // Cleanup markers
+      markersRef.current.forEach(marker => marker.setMap(null));
+      markersRef.current.clear();
+      
+      // Cleanup polylines
+      polylinesRef.current.forEach(line => line.setMap(null));
+      polylinesRef.current = [];
     };
   }, []);
 
@@ -215,12 +141,8 @@ const MapView = ({ ports = [], routes = [], selectedVesselId = null, vessels: in
       }
     };
 
-    // Initial update
     updatePositions();
-
-    // Set up interval for updates every 30 seconds
     const interval = setInterval(updatePositions, 30000);
-
     return () => clearInterval(interval);
   }, []);
 
@@ -231,80 +153,73 @@ const MapView = ({ ports = [], routes = [], selectedVesselId = null, vessels: in
     }
   }, [initialVessels]);
 
+  // Render vessels, ports, and routes
   useEffect(() => {
-    if (!map.current) return;
+    if (!map.current || !isLoaded) return;
 
-    // Update or create vessel markers with smooth transitions
+    // Clear existing polylines
+    polylinesRef.current.forEach(line => line.setMap(null));
+    polylinesRef.current = [];
+
+    // Add vessel markers
     vessels.forEach((vessel) => {
-      const existingMarker = markersRef.current.get(vessel.id);
+      let marker = markersRef.current.get(vessel.id);
       
-      if (existingMarker) {
-        // Smoothly animate to new position
-        const currentLngLat = existingMarker.getLngLat();
-        const newLngLat: [number, number] = [vessel.lon, vessel.lat];
-        
-        // Use flyTo for smooth transition
-        const marker = existingMarker.getElement();
-        marker.style.transition = 'all 2s ease-in-out';
-        
-        existingMarker.setLngLat(newLngLat);
+      if (marker) {
+        // Animate to new position
+        const newPos = { lat: vessel.lat, lng: vessel.lon };
+        marker.setPosition(newPos);
       } else {
-        // Create new marker
-        const el = createShipMarker();
+        // Create new marker with custom ship icon
         const isSelected = selectedVesselId === vessel.id;
         
-        // Add smooth transition CSS
-        el.style.transition = 'transform 2s ease-in-out';
-        
-        if (isSelected) {
-          el.querySelector('div')!.style.transform = 'scale(1.2)';
-          el.querySelector('div')!.style.boxShadow = '0 6px 20px hsl(var(--primary) / 0.6)';
-        }
+        marker = new google.maps.Marker({
+          position: { lat: vessel.lat, lng: vessel.lon },
+          map: map.current,
+          icon: {
+            path: 'M 12 2 L 19 14 L 5 14 Z M 12 14 L 12 21',
+            fillColor: isSelected ? '#00BCD4' : '#0EA5E9',
+            fillOpacity: 1,
+            strokeColor: '#ffffff',
+            strokeWeight: 2,
+            scale: 1.5,
+            anchor: new google.maps.Point(12, 12)
+          },
+          title: vessel.name,
+          animation: google.maps.Animation.DROP
+        });
 
-        const popup = new maplibregl.Popup({ offset: 25, closeButton: false }).setHTML(
-          `<div style="
-            background: hsl(var(--card));
-            color: hsl(var(--foreground));
-            padding: 12px;
-            border-radius: 8px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-            min-width: 200px;
-          ">
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="hsl(var(--primary))" stroke-width="2">
-                <path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>
-                <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/>
-                <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/>
-                <path d="M12 10v4"/>
-                <path d="M12 2v3"/>
-              </svg>
-              <strong style="font-size: 14px;">${vessel.name}</strong>
-            </div>
-            <div style="font-size: 12px; color: hsl(var(--muted-foreground)); line-height: 1.6;">
-              <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                <span>Status:</span>
-                <span style="color: ${vessel.status === 'Active' ? '#10b981' : '#f59e0b'}; font-weight: 600;">${vessel.status}</span>
+        const infoWindow = new google.maps.InfoWindow({
+          content: `
+            <div style="padding: 8px; min-width: 200px;">
+              <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+                <strong style="font-size: 14px; color: #0EA5E9;">🚢 ${vessel.name}</strong>
               </div>
-              <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                <span>Speed:</span>
-                <span style="font-weight: 600;">${vessel.speed}</span>
-              </div>
-              <div style="display: flex; justify-content: space-between;">
-                <span>Position:</span>
-                <span style="font-weight: 600;">${vessel.lat.toFixed(4)}°, ${vessel.lon.toFixed(4)}°</span>
-              </div>
-              <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid hsl(var(--border)); font-size: 10px; color: hsl(var(--muted-foreground));">
-                🔄 Live tracking active
+              <div style="font-size: 12px; color: #666; line-height: 1.6;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                  <span>Status:</span>
+                  <span style="color: ${vessel.status === 'Active' ? '#10b981' : '#f59e0b'}; font-weight: 600;">${vessel.status}</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                  <span>Speed:</span>
+                  <span style="font-weight: 600;">${vessel.speed}</span>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                  <span>Position:</span>
+                  <span style="font-weight: 600;">${vessel.lat.toFixed(4)}°, ${vessel.lon.toFixed(4)}°</span>
+                </div>
+                <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 10px; color: #999;">
+                  🔄 Live tracking active
+                </div>
               </div>
             </div>
-          </div>`
-        );
+          `
+        });
 
-        const marker = new maplibregl.Marker(el)
-          .setLngLat([vessel.lon, vessel.lat])
-          .setPopup(popup)
-          .addTo(map.current!);
-        
+        marker.addListener('click', () => {
+          infoWindow.open(map.current, marker);
+        });
+
         markersRef.current.set(vessel.id, marker);
       }
     });
@@ -312,179 +227,139 @@ const MapView = ({ ports = [], routes = [], selectedVesselId = null, vessels: in
     // Remove markers for vessels that no longer exist
     markersRef.current.forEach((marker, id) => {
       if (!vessels.find(v => v.id === id)) {
-        marker.remove();
+        marker.setMap(null);
         markersRef.current.delete(id);
       }
     });
 
     // Add port markers
     ports.forEach((port) => {
-      const el = createPortMarker();
+      const marker = new google.maps.Marker({
+        position: { lat: port.lat, lng: port.lon },
+        map: map.current,
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          fillColor: '#F59E0B',
+          fillOpacity: 1,
+          strokeColor: '#ffffff',
+          strokeWeight: 2,
+          scale: 6
+        },
+        title: port.name
+      });
 
-      const popup = new maplibregl.Popup({ offset: 20, closeButton: false }).setHTML(
-        `<div style="
-          background: hsl(var(--card));
-          color: hsl(var(--foreground));
-          padding: 12px;
-          border-radius: 8px;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-          min-width: 180px;
-        ">
-          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="hsl(var(--accent))" stroke-width="2">
-              <circle cx="12" cy="5" r="3"/>
-              <path d="M12 22V8"/>
-              <path d="M5 12H2a10 10 0 0 0 20 0h-3"/>
-            </svg>
-            <strong style="font-size: 14px;">${port.name}</strong>
-          </div>
-          <div style="font-size: 12px; color: hsl(var(--muted-foreground)); line-height: 1.6;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-              <span>Max Depth:</span>
-              <span style="font-weight: 600;">${port.depth}m</span>
+      const infoWindow = new google.maps.InfoWindow({
+        content: `
+          <div style="padding: 8px; min-width: 180px;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+              <strong style="font-size: 14px; color: #F59E0B;">⚓ ${port.name}</strong>
             </div>
-            <div style="display: flex; justify-content: space-between;">
-              <span>Coordinates:</span>
-              <span style="font-weight: 600; font-size: 11px;">${port.lat.toFixed(2)}°, ${port.lon.toFixed(2)}°</span>
+            <div style="font-size: 12px; color: #666; line-height: 1.6;">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                <span>Max Depth:</span>
+                <span style="font-weight: 600;">${port.depth}m</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span>Coordinates:</span>
+                <span style="font-weight: 600; font-size: 11px;">${port.lat.toFixed(2)}°, ${port.lon.toFixed(2)}°</span>
+              </div>
             </div>
           </div>
-        </div>`
-      );
+        `
+      });
 
-      new maplibregl.Marker(el)
-        .setLngLat([port.lon, port.lat])
-        .setPopup(popup)
-        .addTo(map.current!);
+      marker.addListener('click', () => {
+        infoWindow.open(map.current, marker);
+      });
     });
 
-    // Add simulated hazard zones near some ports
+    // Add hazard zones
     const hazardZones = [
-      { lat: 25.5, lon: 66.2, warning: "High Wave Risk", severity: "High" },
-      { lat: 20.0, lon: 70.0, warning: "Storm Warning", severity: "Medium" },
-      { lat: 15.0, lon: 60.0, warning: "Piracy Risk", severity: "Critical" }
+      { lat: 25.5, lng: 66.2, warning: "High Wave Risk", severity: "High" },
+      { lat: 20.0, lng: 70.0, warning: "Storm Warning", severity: "Medium" },
+      { lat: 15.0, lng: 60.0, warning: "Piracy Risk", severity: "Critical" }
     ];
 
     hazardZones.forEach((hazard) => {
-      const el = createHazardMarker();
+      const marker = new google.maps.Marker({
+        position: { lat: hazard.lat, lng: hazard.lng },
+        map: map.current,
+        icon: {
+          path: 'M 12 2 L 22 20 L 2 20 Z',
+          fillColor: '#EF4444',
+          fillOpacity: 0.9,
+          strokeColor: '#ffffff',
+          strokeWeight: 2,
+          scale: 1.2,
+          anchor: new google.maps.Point(12, 12)
+        },
+        title: hazard.warning,
+        animation: google.maps.Animation.BOUNCE
+      });
 
-      const popup = new maplibregl.Popup({ offset: 20, closeButton: false }).setHTML(
-        `<div style="
-          background: hsl(var(--card));
-          color: hsl(var(--foreground));
-          padding: 12px;
-          border-radius: 8px;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-          min-width: 200px;
-          border-left: 4px solid #ff4444;
-        ">
-          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff4444" stroke-width="2">
-              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
-              <path d="M12 9v4"/>
-              <path d="M12 17h.01"/>
-            </svg>
-            <strong style="font-size: 14px; color: #ff4444;">⚠️ ${hazard.warning}</strong>
-          </div>
-          <div style="font-size: 12px; color: hsl(var(--muted-foreground)); line-height: 1.6;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-              <span>Severity:</span>
-              <span style="color: #ff4444; font-weight: 600;">${hazard.severity}</span>
+      const infoWindow = new google.maps.InfoWindow({
+        content: `
+          <div style="padding: 8px; min-width: 200px; border-left: 4px solid #EF4444;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+              <strong style="font-size: 14px; color: #EF4444;">⚠️ ${hazard.warning}</strong>
             </div>
-            <div style="display: flex; justify-content: space-between;">
-              <span>Location:</span>
-              <span style="font-weight: 600; font-size: 11px;">${hazard.lat.toFixed(2)}°, ${hazard.lon.toFixed(2)}°</span>
+            <div style="font-size: 12px; color: #666; line-height: 1.6;">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                <span>Severity:</span>
+                <span style="color: #EF4444; font-weight: 600;">${hazard.severity}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span>Location:</span>
+                <span style="font-weight: 600; font-size: 11px;">${hazard.lat.toFixed(2)}°, ${hazard.lng.toFixed(2)}°</span>
+              </div>
+            </div>
+            <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #999;">
+              🛡️ Exercise caution in this area
             </div>
           </div>
-          <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid hsl(var(--border)); font-size: 11px; color: hsl(var(--muted-foreground));">
-            🛡️ Exercise caution in this area
-          </div>
-        </div>`
-      );
+        `
+      });
 
-      new maplibregl.Marker(el)
-        .setLngLat([hazard.lon, hazard.lat])
-        .setPopup(popup)
-        .addTo(map.current!);
+      marker.addListener('click', () => {
+        infoWindow.open(map.current, marker);
+      });
     });
 
-    // Add route lines with animation effect
+    // Add route lines
     routes.forEach((route, idx) => {
-      const sourceId = `route-${idx}`;
-      const layerId = `route-layer-${idx}`;
-      const outlineLayerId = `route-outline-${idx}`;
-
-      if (map.current!.getSource(sourceId)) {
-        if (map.current!.getLayer(outlineLayerId)) {
-          map.current!.removeLayer(outlineLayerId);
-        }
-        map.current!.removeLayer(layerId);
-        map.current!.removeSource(sourceId);
-      }
-
-      map.current!.addSource(sourceId, {
-        type: 'geojson',
-        data: {
-          type: 'Feature',
-          properties: {},
-          geometry: {
-            type: 'LineString',
-            coordinates: route.map(coord => [coord.lng, coord.lat])
-          }
-        }
+      const path = route.map(coord => ({ lat: coord.lat, lng: coord.lng }));
+      
+      const polyline = new google.maps.Polyline({
+        path: path,
+        geodesic: true,
+        strokeColor: idx === 0 ? '#00BCD4' : '#F59E0B',
+        strokeOpacity: 0.8,
+        strokeWeight: 3,
+        map: map.current
       });
 
-      // Add outline for better visibility
-      map.current!.addLayer({
-        id: outlineLayerId,
-        type: 'line',
-        source: sourceId,
-        layout: {
-          'line-join': 'round',
-          'line-cap': 'round'
-        },
-        paint: {
-          'line-color': '#ffffff',
-          'line-width': 6,
-          'line-opacity': 0.5
-        }
-      });
-
-      map.current!.addLayer({
-        id: layerId,
-        type: 'line',
-        source: sourceId,
-        layout: {
-          'line-join': 'round',
-          'line-cap': 'round'
-        },
-        paint: {
-          'line-color': idx === 0 ? 'hsl(var(--primary))' : 'hsl(var(--accent))',
-          'line-width': 4,
-          'line-opacity': 1,
-          'line-dasharray': [2, 2]
-        }
-      });
+      polylinesRef.current.push(polyline);
     });
 
-    // Fit map to show all markers if there are any
+    // Fit map to show all markers
     if (vessels.length > 0 || ports.length > 0 || routes.length > 0) {
-      const bounds = new maplibregl.LngLatBounds();
+      const bounds = new google.maps.LatLngBounds();
       
-      vessels.forEach(v => bounds.extend([v.lon, v.lat]));
-      ports.forEach(p => bounds.extend([p.lon, p.lat]));
+      vessels.forEach(v => bounds.extend({ lat: v.lat, lng: v.lon }));
+      ports.forEach(p => bounds.extend({ lat: p.lat, lng: p.lon }));
       routes.forEach(route => {
-        route.forEach(coord => bounds.extend([coord.lng, coord.lat]));
+        route.forEach(coord => bounds.extend({ lat: coord.lat, lng: coord.lng }));
       });
 
-      map.current!.fitBounds(bounds, { padding: 50, maxZoom: 8, duration: 1000 });
+      map.current?.fitBounds(bounds);
     }
-  }, [ports, routes, vessels, selectedVesselId]);
+  }, [vessels, ports, routes, selectedVesselId, isLoaded]);
 
   return (
     <div className="relative w-full h-full min-h-[600px]">
       <div ref={mapContainer} className="absolute inset-0 rounded-lg shadow-lg" />
       <div className="absolute top-4 left-4 bg-card/95 backdrop-blur-sm rounded-lg p-3 shadow-lg border border-border z-10">
-        <div className="text-xs font-semibold mb-2 text-foreground">🗺️ Live Maritime View</div>
+        <div className="text-xs font-semibold mb-2 text-foreground">🗺️ Live Maritime View (Google Maps)</div>
         <div className="flex gap-3 text-xs">
           <div className="flex items-center gap-1">
             <div className="w-3 h-3 rounded-full bg-gradient-to-br from-primary to-primary/80 shadow-md" />
