@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ArrowLeft, Cloud, Waves, Wind, Thermometer } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { ArrowLeft, Cloud, Waves, Wind, Thermometer, Search, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import LocationInput from "@/components/LocationInput";
@@ -10,6 +11,9 @@ import { useToast } from "@/hooks/use-toast";
 const WeatherConditions = () => {
   const [locationLat, setLocationLat] = useState("1.3521");
   const [locationLng, setLocationLng] = useState("103.8198");
+  const [locationSearch, setLocationSearch] = useState("");
+  const [locationName, setLocationName] = useState("Singapore");
+  const [loading, setLoading] = useState(false);
   const [weatherData, setWeatherData] = useState([
     {
       label: "Wave Height",
@@ -46,6 +50,122 @@ const WeatherConditions = () => {
   ]);
   const { toast } = useToast();
 
+  const searchLocation = async () => {
+    if (!locationSearch.trim()) {
+      toast({
+        title: "Enter a location",
+        description: "Please enter a city or location name",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      // Geocode location
+      const geocodeUrl = `http://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(locationSearch)}&limit=1&appid=4984c38191a36c76119d25ab944f1a1a`;
+      const geocodeResponse = await fetch(geocodeUrl);
+      
+      if (!geocodeResponse.ok) {
+        throw new Error("Failed to find location");
+      }
+
+      const geocodeData = await geocodeResponse.json();
+      
+      if (!geocodeData || geocodeData.length === 0) {
+        toast({
+          title: "Location not found",
+          description: `Could not find location: ${locationSearch}`,
+          variant: "destructive"
+        });
+        setLoading(false);
+        return;
+      }
+
+      const { lat, lon, name, country } = geocodeData[0];
+      setLocationLat(lat.toString());
+      setLocationLng(lon.toString());
+      setLocationName(`${name}, ${country}`);
+
+      // Fetch marine weather data
+      const { data, error } = await supabase.functions.invoke('marine-weather', {
+        body: { lat, lon }
+      });
+
+      if (error) throw error;
+
+      if (data) {
+        const hourly = data.hourly || {};
+        const daily = data.daily || {};
+        
+        const currentWaveHeight = hourly.wave_height ? hourly.wave_height[0] : 0;
+        const maxWaveHeight = daily.wave_height_max ? daily.wave_height_max[0] : 0;
+        const windWaveHeight = hourly.wind_wave_height ? hourly.wind_wave_height[0] : 0;
+        const windSpeed = hourly.wind_wave_peak_period ? hourly.wind_wave_peak_period[0] * 0.5 : 15; // Approximate wind speed from period
+        
+        // Determine status based on wave height
+        let waveStatus = "Calm";
+        let waveColor = "text-green-500";
+        if (maxWaveHeight > 3) {
+          waveStatus = "High";
+          waveColor = "text-red-500";
+        } else if (maxWaveHeight > 2) {
+          waveStatus = "Moderate";
+          waveColor = "text-yellow-500";
+        }
+
+        setWeatherData([
+          {
+            label: "Wave Height",
+            value: `${currentWaveHeight.toFixed(2)}m`,
+            unit: "meters",
+            icon: Waves,
+            status: waveStatus,
+            color: waveColor
+          },
+          {
+            label: "Wind Wave Height",
+            value: `${windWaveHeight.toFixed(2)}m`,
+            unit: "meters",
+            icon: Wind,
+            status: windWaveHeight > 2 ? "High" : "Normal",
+            color: windWaveHeight > 2 ? "text-yellow-500" : "text-green-500"
+          },
+          {
+            label: "Max Wave (24h)",
+            value: `${maxWaveHeight.toFixed(2)}m`,
+            unit: "meters",
+            icon: Waves,
+            status: maxWaveHeight > 3 ? "Dangerous" : "Safe",
+            color: maxWaveHeight > 3 ? "text-red-500" : "text-green-500"
+          },
+          {
+            label: "Wave Period",
+            value: `${(hourly.wind_wave_peak_period?.[0] || 0).toFixed(1)}s`,
+            unit: "seconds",
+            icon: Cloud,
+            status: "Normal",
+            color: "text-blue-500"
+          }
+        ]);
+
+        toast({
+          title: "Weather data loaded",
+          description: `Live marine conditions for ${name}, ${country}`
+        });
+      }
+    } catch (error) {
+      console.error('Error fetching weather:', error);
+      toast({
+        title: "Failed to fetch weather",
+        description: "Could not retrieve marine weather data",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const forecast = [
     { time: "00:00", wave: 2.8, wind: 15, temp: 24 },
     { time: "06:00", wave: 3.2, wind: 18, temp: 23 },
@@ -76,15 +196,56 @@ const WeatherConditions = () => {
       {/* Content */}
       <div className="container mx-auto px-4 py-8">
         <div className="max-w-6xl mx-auto space-y-6">
-          {/* Location Input */}
+          {/* Location Search */}
           <Card className="p-6 bg-card/80 backdrop-blur">
-            <LocationInput
-              label="Weather Location"
-              latValue={locationLat}
-              lngValue={locationLng}
-              onLatChange={setLocationLat}
-              onLngChange={setLocationLng}
-            />
+            <div className="space-y-4">
+              <div>
+                <label className="text-sm font-medium mb-2 block">Search Location</label>
+                <div className="flex gap-2">
+                  <Input
+                    type="text"
+                    value={locationSearch}
+                    onChange={(e) => setLocationSearch(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && searchLocation()}
+                    placeholder="Enter city name (e.g., Karachi, New York, Dubai)"
+                    className="flex-1"
+                    disabled={loading}
+                  />
+                  <Button 
+                    onClick={searchLocation}
+                    disabled={loading}
+                    className="min-w-[100px]"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Loading
+                      </>
+                    ) : (
+                      <>
+                        <Search className="h-4 w-4 mr-2" />
+                        Search
+                      </>
+                    )}
+                  </Button>
+                </div>
+                {locationName && (
+                  <p className="text-sm text-muted-foreground mt-2">
+                    Showing weather for: <span className="font-semibold text-foreground">{locationName}</span>
+                  </p>
+                )}
+              </div>
+              
+              <div className="border-t border-border pt-4">
+                <LocationInput
+                  label="Or use coordinates"
+                  latValue={locationLat}
+                  lngValue={locationLng}
+                  onLatChange={setLocationLat}
+                  onLngChange={setLocationLng}
+                />
+              </div>
+            </div>
           </Card>
 
           {/* Current Conditions */}
@@ -152,8 +313,10 @@ const WeatherConditions = () => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div>
                 <p className="text-sm text-muted-foreground mb-1">Current Position</p>
-                <p className="text-lg font-semibold">1°17'N 103°51'E</p>
-                <p className="text-xs text-muted-foreground">Singapore Strait</p>
+                <p className="text-lg font-semibold">
+                  {parseFloat(locationLat).toFixed(4)}°{parseFloat(locationLat) >= 0 ? 'N' : 'S'} {parseFloat(locationLng).toFixed(4)}°{parseFloat(locationLng) >= 0 ? 'E' : 'W'}
+                </p>
+                <p className="text-xs text-muted-foreground">{locationName}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground mb-1">Last Updated</p>
