@@ -10,11 +10,14 @@ import { useToast } from "@/hooks/use-toast";
 import MapView from "@/components/MapView";
 import WeatherLayer from "@/components/WeatherLayer";
 import LocationInput from "@/components/LocationInput";
+import RouteComparisonTable from "@/components/RouteComparisonTable";
 
 const LiveMap = () => {
   const [selectedVessel, setSelectedVessel] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [routes, setRoutes] = useState<any[]>([]);
+  const [routeCandidates, setRouteCandidates] = useState<any[]>([]);
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [showWeather, setShowWeather] = useState(false);
   const { toast } = useToast();
 
@@ -99,7 +102,9 @@ const LiveMap = () => {
       if (error) throw error;
 
       if (data?.candidates) {
+        setRouteCandidates(data.candidates);
         setRoutes(data.candidates.map((c: any) => c.coordinates || []));
+        setSelectedRouteId(data.candidates[0]?.id || null);
         toast({
           title: "Routes Optimized",
           description: `Found ${data.candidates.length} route option(s)`
@@ -289,6 +294,25 @@ const LiveMap = () => {
                 </div>
               </div>
             </Card>
+
+            {/* Route Comparison Table */}
+            {routeCandidates.length > 0 && (
+              <RouteComparisonTable 
+                candidates={routeCandidates}
+                selectedRouteId={selectedRouteId}
+                onSelectRoute={(routeId) => {
+                  setSelectedRouteId(routeId);
+                  const selected = routeCandidates.find(c => c.id === routeId);
+                  if (selected) {
+                    setRoutes([selected.coordinates]);
+                    toast({
+                      title: "Route Selected",
+                      description: `Now viewing: ${selected.name}`
+                    });
+                  }
+                }}
+              />
+            )}
           </div>
         </div>
       </div>
