@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ArrowLeft, Ship, Navigation, Loader2, Map as MapIcon } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import MapView from "@/components/MapView";
@@ -29,11 +29,28 @@ const LiveMap = () => {
   const [avoidPiracy, setAvoidPiracy] = useState(true);
   const [maxFuel, setMaxFuel] = useState("1000");
 
-  const vessels = [
-    { id: "1", name: "MV Ocean Pride", lat: 1.3521, lon: 103.8198, status: "Active", speed: "18.5kn" },
-    { id: "2", name: "SS Neptune Wave", lat: 22.3080, lon: 114.2250, status: "Active", speed: "16.2kn" },
-    { id: "3", name: "MV Pacific Star", lat: -33.8650, lon: 151.2090, status: "Docked", speed: "0.0kn" },
-  ];
+  const [vessels, setVessels] = useState<any[]>([]);
+
+  // Fetch vessels from database
+  useEffect(() => {
+    const fetchVessels = async () => {
+      const { data, error } = await supabase
+        .from('vessels')
+        .select('*');
+      
+      if (error) {
+        console.error('Error fetching vessels:', error);
+      } else if (data) {
+        setVessels(data.map(v => ({
+          ...v,
+          lat: typeof v.lat === 'string' ? parseFloat(v.lat) : v.lat,
+          lon: typeof v.lon === 'string' ? parseFloat(v.lon) : v.lon
+        })));
+      }
+    };
+
+    fetchVessels();
+  }, []);
 
   const ports = [
     { name: "Singapore", lat: 1.3521, lon: 103.8198, depth: 18 },

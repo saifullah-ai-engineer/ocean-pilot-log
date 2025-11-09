@@ -14,7 +14,39 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      vessels: {
+        Row: {
+          heading: number | null
+          id: string
+          lat: number
+          lon: number
+          name: string
+          speed: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          heading?: number | null
+          id: string
+          lat: number
+          lon: number
+          name: string
+          speed?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          heading?: number | null
+          id?: string
+          lat?: number
+          lon?: number
+          name?: string
+          speed?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

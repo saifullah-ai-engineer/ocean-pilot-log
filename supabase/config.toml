@@ -9,5 +9,8 @@ verify_jwt = false
 [functions.optimize-route]
 verify_jwt = false
 
+[functions.update-vessel-positions]
+verify_jwt = false
+
 [functions.ai-captain]
 verify_jwt = false

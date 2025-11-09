@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Ship, AlertTriangle, Anchor } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
 
 interface Port {
   name: string;
@@ -31,9 +32,11 @@ interface MapViewProps {
   vessels?: Vessel[];
 }
 
-const MapView = ({ ports = [], routes = [], selectedVesselId = null, vessels = [] }: MapViewProps) => {
+const MapView = ({ ports = [], routes = [], selectedVesselId = null, vessels: initialVessels = [] }: MapViewProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
+  const [vessels, setVessels] = useState<Vessel[]>(initialVessels);
+  const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
 
   // Create custom marker elements
   const createShipMarker = () => {
@@ -166,65 +169,152 @@ const MapView = ({ ports = [], routes = [], selectedVesselId = null, vessels = [
     };
   }, []);
 
+  // Subscribe to real-time vessel updates
+  useEffect(() => {
+    const channel = supabase
+      .channel('vessel-position-updates')
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'vessels'
+        },
+        (payload) => {
+          console.log('Vessel position updated:', payload);
+          setVessels(prev => 
+            prev.map(v => 
+              v.id === payload.new.id 
+                ? { 
+                    ...v, 
+                    lat: parseFloat(payload.new.lat), 
+                    lon: parseFloat(payload.new.lon),
+                    status: payload.new.status,
+                    speed: payload.new.speed
+                  }
+                : v
+            )
+          );
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  // Trigger position updates every 30 seconds
+  useEffect(() => {
+    const updatePositions = async () => {
+      try {
+        await supabase.functions.invoke('update-vessel-positions');
+        console.log('Vessel positions updated');
+      } catch (error) {
+        console.error('Error updating vessel positions:', error);
+      }
+    };
+
+    // Initial update
+    updatePositions();
+
+    // Set up interval for updates every 30 seconds
+    const interval = setInterval(updatePositions, 30000);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Update vessels from initial props
+  useEffect(() => {
+    if (initialVessels.length > 0) {
+      setVessels(initialVessels);
+    }
+  }, [initialVessels]);
+
   useEffect(() => {
     if (!map.current) return;
 
-    // Clear existing markers and layers
-    const markers = document.getElementsByClassName('maplibregl-marker');
-    while (markers[0]) {
-      markers[0].remove();
-    }
-
-    // Add vessel markers
+    // Update or create vessel markers with smooth transitions
     vessels.forEach((vessel) => {
-      const el = createShipMarker();
-      const isSelected = selectedVesselId === vessel.id;
+      const existingMarker = markersRef.current.get(vessel.id);
       
-      if (isSelected) {
-        el.querySelector('div')!.style.transform = 'scale(1.2)';
-        el.querySelector('div')!.style.boxShadow = '0 6px 20px hsl(var(--primary) / 0.6)';
+      if (existingMarker) {
+        // Smoothly animate to new position
+        const currentLngLat = existingMarker.getLngLat();
+        const newLngLat: [number, number] = [vessel.lon, vessel.lat];
+        
+        // Use flyTo for smooth transition
+        const marker = existingMarker.getElement();
+        marker.style.transition = 'all 2s ease-in-out';
+        
+        existingMarker.setLngLat(newLngLat);
+      } else {
+        // Create new marker
+        const el = createShipMarker();
+        const isSelected = selectedVesselId === vessel.id;
+        
+        // Add smooth transition CSS
+        el.style.transition = 'transform 2s ease-in-out';
+        
+        if (isSelected) {
+          el.querySelector('div')!.style.transform = 'scale(1.2)';
+          el.querySelector('div')!.style.boxShadow = '0 6px 20px hsl(var(--primary) / 0.6)';
+        }
+
+        const popup = new maplibregl.Popup({ offset: 25, closeButton: false }).setHTML(
+          `<div style="
+            background: hsl(var(--card));
+            color: hsl(var(--foreground));
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            min-width: 200px;
+          ">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="hsl(var(--primary))" stroke-width="2">
+                <path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>
+                <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/>
+                <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/>
+                <path d="M12 10v4"/>
+                <path d="M12 2v3"/>
+              </svg>
+              <strong style="font-size: 14px;">${vessel.name}</strong>
+            </div>
+            <div style="font-size: 12px; color: hsl(var(--muted-foreground)); line-height: 1.6;">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                <span>Status:</span>
+                <span style="color: ${vessel.status === 'Active' ? '#10b981' : '#f59e0b'}; font-weight: 600;">${vessel.status}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                <span>Speed:</span>
+                <span style="font-weight: 600;">${vessel.speed}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span>Position:</span>
+                <span style="font-weight: 600;">${vessel.lat.toFixed(4)}°, ${vessel.lon.toFixed(4)}°</span>
+              </div>
+              <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid hsl(var(--border)); font-size: 10px; color: hsl(var(--muted-foreground));">
+                🔄 Live tracking active
+              </div>
+            </div>
+          </div>`
+        );
+
+        const marker = new maplibregl.Marker(el)
+          .setLngLat([vessel.lon, vessel.lat])
+          .setPopup(popup)
+          .addTo(map.current!);
+        
+        markersRef.current.set(vessel.id, marker);
       }
+    });
 
-      const popup = new maplibregl.Popup({ offset: 25, closeButton: false }).setHTML(
-        `<div style="
-          background: hsl(var(--card));
-          color: hsl(var(--foreground));
-          padding: 12px;
-          border-radius: 8px;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-          min-width: 200px;
-        ">
-          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="hsl(var(--primary))" stroke-width="2">
-              <path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>
-              <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/>
-              <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/>
-              <path d="M12 10v4"/>
-              <path d="M12 2v3"/>
-            </svg>
-            <strong style="font-size: 14px;">${vessel.name}</strong>
-          </div>
-          <div style="font-size: 12px; color: hsl(var(--muted-foreground)); line-height: 1.6;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-              <span>Status:</span>
-              <span style="color: ${vessel.status === 'Active' ? '#10b981' : '#f59e0b'}; font-weight: 600;">${vessel.status}</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-              <span>Speed:</span>
-              <span style="font-weight: 600;">${vessel.speed}</span>
-            </div>
-            <div style="display: flex; justify-content: space-between;">
-              <span>Position:</span>
-              <span style="font-weight: 600;">${vessel.lat.toFixed(2)}°, ${vessel.lon.toFixed(2)}°</span>
-            </div>
-          </div>
-        </div>`
-      );
-
-      new maplibregl.Marker(el)
-        .setLngLat([vessel.lon, vessel.lat])
-        .setPopup(popup)
-        .addTo(map.current!);
+    // Remove markers for vessels that no longer exist
+    markersRef.current.forEach((marker, id) => {
+      if (!vessels.find(v => v.id === id)) {
+        marker.remove();
+        markersRef.current.delete(id);
+      }
     });
 
     // Add port markers
