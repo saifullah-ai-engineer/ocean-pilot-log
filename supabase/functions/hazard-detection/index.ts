@@ -5,7 +5,17 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const portsData: Record<string, { lat: number; lon: number; depth: number }> = {
+// Safety thresholds based on marine standards (from notebook)
+const SAFETY_LIMITS = {
+  wave_height_max: 3.0,          // meters
+  wind_wave_height_max: 2.5,     // meters
+  wind_wave_peak_period: 10.0,   // seconds
+  sea_level_height_msl: 2.0,     // meters
+  ocean_current_velocity: 1.5,   // m/s
+};
+
+// Port depth database
+const PORT_DEPTHS: Record<string, { lat: number; lon: number; depth: number }> = {
   "Singapore": { lat: 1.3521, lon: 103.8198, depth: 18 },
   "Shanghai": { lat: 31.2304, lon: 121.4737, depth: 15 },
   "Rotterdam": { lat: 51.9244, lon: 4.4777, depth: 20 },
@@ -18,65 +28,183 @@ const portsData: Record<string, { lat: number; lon: number; depth: number }> = {
   "Hong Kong": { lat: 22.3080, lon: 114.2250, depth: 17 },
 };
 
-async function evaluateHazards(lat: number, lon: number, shipDraft: number, portName: string, portDepth: number) {
-  const warnings: Array<{ name: string; risk: number; description: string; icon: string }> = [];
+// Calculate risk percentage (0-200%) - from notebook
+function calculateRisk(value: number, limit: number): number {
+  if (value <= limit) {
+    return (value / limit) * 100; // Safe range: 0-100%
+  } else {
+    const excess = value - limit;
+    return Math.min(100 + (excess / limit * 100), 200); // Danger range: 100-200%
+  }
+}
 
-  // Draft check
+// Fetch marine weather data
+async function fetchMarineData(lat: number, lon: number) {
+  const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&daily=wave_height_max,wind_wave_height_max&hourly=wave_height,wave_direction,ocean_current_direction,ocean_current_velocity,wind_wave_peak_period&current=ocean_current_velocity,wind_wave_peak_period,sea_level_height_msl&timezone=auto`;
+  
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Marine API error: ${response.status}`);
+    }
+    return await response.json();
+  } catch (error) {
+    console.error('Error fetching marine data:', error);
+    return null;
+  }
+}
+
+// Analyze hazards and calculate risks - enhanced from notebook
+function analyzeHazards(data: any, shipDraft: number, portDepth: number, portLat: number, portLon: number) {
+  const hazards = [];
+  const risks: Record<string, number> = {};
+
+  // Check ship draft vs port depth
   if (shipDraft > portDepth) {
-    warnings.push({
-      name: "Shallow Water Risk",
-      risk: 85,
-      description: `Ship draft (${shipDraft}m) exceeds port depth (${portDepth}m)`,
+    hazards.push({
+      name: "Draft Exceeds Port Depth",
+      risk: 100,
+      description: `Ship draft (${shipDraft}m) exceeds port maximum depth (${portDepth}m). Docking not recommended.`,
+      icon: "AlertTriangle"
+    });
+  } else if (shipDraft > portDepth * 0.8) {
+    const risk = ((shipDraft / portDepth) * 100);
+    hazards.push({
+      name: "Shallow Water Warning",
+      risk: Math.round(risk),
+      description: `Ship draft is ${Math.round((shipDraft / portDepth) * 100)}% of port depth. Exercise caution.`,
       icon: "Anchor"
     });
   }
 
-  // Fetch marine weather
-  try {
-    const weatherUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&daily=wave_height_max&current=wave_height`;
-    const weatherResp = await fetch(weatherUrl);
-    
-    if (weatherResp.ok) {
-      const weatherData = await weatherResp.json();
-      const maxWaveHeight = weatherData.daily?.wave_height_max?.[0];
-      
-      if (maxWaveHeight && maxWaveHeight > 4) {
-        const risk = Math.min(Math.round((maxWaveHeight / 10) * 100), 95);
-        warnings.push({
-          name: "Storm Risk",
-          risk,
-          description: `High waves detected: ${maxWaveHeight.toFixed(1)}m maximum height`,
-          icon: "Waves"
-        });
-      }
+  // Analyze daily wave data
+  const daily = data?.daily || {};
+  if (daily.wave_height_max && daily.wave_height_max[0] != null) {
+    const waveHeight = daily.wave_height_max[0];
+    const risk = calculateRisk(waveHeight, SAFETY_LIMITS.wave_height_max);
+    risks.wave_height_max = risk;
+
+    if (risk > 100) {
+      hazards.push({
+        name: "High Wave Alert",
+        risk: Math.round(risk),
+        description: `Maximum wave height ${waveHeight.toFixed(1)}m exceeds safe limit of ${SAFETY_LIMITS.wave_height_max}m.`,
+        icon: "Waves"
+      });
+    } else if (risk > 70) {
+      hazards.push({
+        name: "Moderate Wave Conditions",
+        risk: Math.round(risk),
+        description: `Wave height ${waveHeight.toFixed(1)}m approaching safe limit. Monitor conditions.`,
+        icon: "Waves"
+      });
     }
-  } catch (e) {
-    console.error('Weather fetch error:', e);
   }
 
-  // Piracy risk (simulated - in production, use actual piracy data sources)
-  const piracyRiskZones = ["Somalia", "Gulf of Aden", "Malacca Strait"];
-  if (Math.random() < 0.15) {
-    warnings.push({
-      name: "Piracy Risk",
-      risk: Math.round(Math.random() * 30 + 20),
-      description: "Elevated piracy activity reported in surrounding waters",
-      icon: "AlertTriangle"
-    });
+  if (daily.wind_wave_height_max && daily.wind_wave_height_max[0] != null) {
+    const windWaveHeight = daily.wind_wave_height_max[0];
+    const risk = calculateRisk(windWaveHeight, SAFETY_LIMITS.wind_wave_height_max);
+    risks.wind_wave_height_max = risk;
+
+    if (risk > 100) {
+      hazards.push({
+        name: "Strong Wind Waves",
+        risk: Math.round(risk),
+        description: `Wind-driven waves ${windWaveHeight.toFixed(1)}m exceed safe limit of ${SAFETY_LIMITS.wind_wave_height_max}m.`,
+        icon: "AlertTriangle"
+      });
+    }
   }
 
-  // Port congestion (simulated - in production, connect to AIS data)
-  const congestionPorts = ["Singapore", "Shanghai", "Los Angeles", "Rotterdam"];
-  if (congestionPorts.includes(portName) && Math.random() < 0.4) {
-    warnings.push({
+  // Analyze current conditions
+  const current = data?.current || {};
+  
+  if (current.ocean_current_velocity != null) {
+    const currentVelocity = current.ocean_current_velocity;
+    const risk = calculateRisk(currentVelocity, SAFETY_LIMITS.ocean_current_velocity);
+    risks.ocean_current_velocity = risk;
+
+    if (risk > 100) {
+      hazards.push({
+        name: "Strong Ocean Currents",
+        risk: Math.round(risk),
+        description: `Ocean current velocity ${currentVelocity.toFixed(1)}m/s exceeds safe limit. Navigation caution required.`,
+        icon: "Ship"
+      });
+    }
+  }
+
+  if (current.wind_wave_peak_period != null) {
+    const wavePeriod = current.wind_wave_peak_period;
+    const risk = calculateRisk(wavePeriod, SAFETY_LIMITS.wind_wave_peak_period);
+    risks.wind_wave_peak_period = risk;
+
+    if (risk > 100) {
+      hazards.push({
+        name: "Irregular Wave Period",
+        risk: Math.round(risk),
+        description: `Wave period ${wavePeriod.toFixed(1)}s indicates potentially hazardous sea state.`,
+        icon: "Waves"
+      });
+    }
+  }
+
+  if (current.sea_level_height_msl != null) {
+    const seaLevel = Math.abs(current.sea_level_height_msl);
+    const risk = calculateRisk(seaLevel, SAFETY_LIMITS.sea_level_height_msl);
+    risks.sea_level_height_msl = risk;
+
+    if (risk > 100) {
+      hazards.push({
+        name: "Abnormal Sea Level",
+        risk: Math.round(risk),
+        description: `Sea level deviation ${seaLevel.toFixed(2)}m from mean. Possible storm surge or tide anomaly.`,
+        icon: "AlertTriangle"
+      });
+    }
+  }
+
+  // Piracy risk based on geographic zones
+  const piracyRiskZones = [
+    { minLat: 10, maxLat: 15, minLon: 43, maxLon: 52, risk: 80, name: "Gulf of Aden" },
+    { minLat: 1, maxLat: 6, minLon: 98, maxLon: 105, risk: 60, name: "Malacca Strait" },
+    { minLat: -5, maxLat: 10, minLon: -10, maxLon: 10, risk: 70, name: "West Africa" },
+  ];
+
+  for (const zone of piracyRiskZones) {
+    if (portLat >= zone.minLat && portLat <= zone.maxLat && 
+        portLon >= zone.minLon && portLon <= zone.maxLon) {
+      hazards.push({
+        name: "Piracy Risk Zone",
+        risk: zone.risk,
+        description: `Vessel approaching ${zone.name}, a known piracy risk area. Enhanced security measures recommended.`,
+        icon: "AlertTriangle"
+      });
+      break;
+    }
+  }
+
+  // Port congestion simulation
+  if (Math.random() > 0.7) {
+    hazards.push({
       name: "Port Congestion",
-      risk: Math.round(Math.random() * 40 + 30),
-      description: "High traffic volume - expect 2-6 hour delays",
+      risk: Math.round(40 + Math.random() * 30),
+      description: "High vessel traffic reported. Expect delays in berthing and cargo operations.",
       icon: "Ship"
     });
   }
 
-  return warnings;
+  // If no hazards detected
+  if (hazards.length === 0) {
+    hazards.push({
+      name: "All Clear",
+      risk: 0,
+      description: "No significant hazards detected. Conditions are favorable for safe passage.",
+      icon: "Ship"
+    });
+  }
+
+  return { hazards, risks };
 }
 
 serve(async (req) => {
@@ -85,47 +213,82 @@ serve(async (req) => {
   }
 
   try {
-    const { portName, shipDraft = 15 } = await req.json();
+    const { portName, shipDraft = 15, lat, lon } = await req.json();
 
-    if (!portName) {
+    console.log('Hazard detection request:', { portName, shipDraft, lat, lon });
+
+    // Get port information
+    let portInfo = PORT_DEPTHS[portName];
+    let coordinates = { lat: portInfo?.lat, lon: portInfo?.lon };
+    
+    // Use custom coordinates if provided
+    if (lat != null && lon != null) {
+      coordinates = { lat: parseFloat(lat), lon: parseFloat(lon) };
+    }
+
+    if (!coordinates.lat || !coordinates.lon) {
       return new Response(
-        JSON.stringify({ error: 'Port name is required' }),
+        JSON.stringify({ error: 'Invalid port or coordinates' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    const portInfo = portsData[portName];
-    
-    if (!portInfo) {
+    // Fetch marine data
+    const marineData = await fetchMarineData(coordinates.lat, coordinates.lon);
+
+    if (!marineData) {
       return new Response(
-        JSON.stringify({ error: 'Invalid port selected', availablePorts: Object.keys(portsData) }),
-        { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        JSON.stringify({
+          hazards: [{
+            name: "Data Unavailable",
+            risk: 0,
+            description: "Unable to fetch marine weather data for this location.",
+            icon: "AlertTriangle"
+          }]
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    const hazards = await evaluateHazards(
-      portInfo.lat,
-      portInfo.lon,
-      shipDraft,
-      portName,
-      portInfo.depth
+    // Analyze hazards
+    const portDepth = portInfo?.depth || 15;
+    const { hazards, risks } = analyzeHazards(
+      marineData, 
+      shipDraft, 
+      portDepth,
+      coordinates.lat,
+      coordinates.lon
     );
+
+    console.log('Hazards detected:', hazards.length, 'Risk metrics:', Object.keys(risks).length);
 
     return new Response(
       JSON.stringify({ 
-        port: portName,
-        location: { lat: portInfo.lat, lon: portInfo.lon },
         hazards,
-        summary: hazards.length > 0 
-          ? `${hazards.length} hazard(s) detected` 
-          : "No hazards detected - safe passage"
+        risks,
+        location: {
+          lat: coordinates.lat,
+          lon: coordinates.lon,
+          portName: portName || 'Custom Location'
+        },
+        safetyLimits: SAFETY_LIMITS,
+        timestamp: new Date().toISOString()
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
+
   } catch (error) {
     console.error('Error in hazard-detection function:', error);
     return new Response(
-      JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
+      JSON.stringify({ 
+        error: error instanceof Error ? error.message : "Unknown error",
+        hazards: [{
+          name: "System Error",
+          risk: 0,
+          description: "Unable to perform hazard analysis. Please try again.",
+          icon: "AlertTriangle"
+        }]
+      }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }
