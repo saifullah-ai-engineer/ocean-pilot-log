@@ -1,0 +1,117 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
+import { ArrowLeft, Send, Ship } from "lucide-react";
+import { Link } from "react-router-dom";
+
+const ChatAgent = () => {
+  const [messages, setMessages] = useState<Array<{ role: string; content: string }>>([
+    {
+      role: "assistant",
+      content: "Welcome aboard! I'm your AI Captain assistant. Ask me about shipping routes, weather conditions, port congestion, or any maritime logistics questions."
+    }
+  ]);
+  const [input, setInput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleSend = async () => {
+    if (!input.trim() || isLoading) return;
+    
+    const userMessage = { role: "user", content: input };
+    setMessages(prev => [...prev, userMessage]);
+    setInput("");
+    setIsLoading(true);
+
+    // Simulated AI response - Replace with actual AI integration
+    setTimeout(() => {
+      const responses = [
+        "Based on current conditions, I recommend the Great Circle route with a slight deviation to avoid the storm system near 45°N.",
+        "Port congestion at Singapore is currently moderate. I suggest arriving during the 06:00-10:00 window for faster processing.",
+        "The fastest safe route from Singapore to Hamburg via Suez Canal is approximately 8,000 nautical miles, taking 18-20 days at 18 knots.",
+        "Current piracy risk in the Gulf of Aden is low but I recommend joining a convoy and maintaining 18+ knots through the corridor.",
+      ];
+      const aiMessage = {
+        role: "assistant",
+        content: responses[Math.floor(Math.random() * responses.length)]
+      };
+      setMessages(prev => [...prev, aiMessage]);
+      setIsLoading(false);
+    }, 1000);
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Header */}
+      <header className="border-b border-border bg-card/50 backdrop-blur-sm sticky top-0 z-50">
+        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
+          <Link to="/">
+            <Button variant="ghost" size="sm">
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Back to Dashboard
+            </Button>
+          </Link>
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <Ship className="h-6 w-6 text-primary" />
+            AI Captain Chat
+          </h1>
+          <div className="w-32" />
+        </div>
+      </header>
+
+      {/* Chat Container */}
+      <div className="container mx-auto px-4 py-8 max-w-4xl">
+        <Card className="flex flex-col h-[calc(100vh-200px)] bg-card/80 backdrop-blur">
+          {/* Messages */}
+          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            {messages.map((msg, idx) => (
+              <div
+                key={idx}
+                className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+              >
+                <div
+                  className={`max-w-[80%] rounded-lg p-4 ${
+                    msg.role === "user"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary text-secondary-foreground"
+                  }`}
+                >
+                  <p className="text-sm">{msg.content}</p>
+                </div>
+              </div>
+            ))}
+            {isLoading && (
+              <div className="flex justify-start">
+                <div className="bg-secondary text-secondary-foreground rounded-lg p-4">
+                  <div className="flex gap-2">
+                    <div className="w-2 h-2 bg-primary rounded-full animate-bounce" />
+                    <div className="w-2 h-2 bg-primary rounded-full animate-bounce delay-100" />
+                    <div className="w-2 h-2 bg-primary rounded-full animate-bounce delay-200" />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Input */}
+          <div className="border-t border-border p-4">
+            <div className="flex gap-2">
+              <Input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyPress={(e) => e.key === "Enter" && handleSend()}
+                placeholder="Ask about routes, weather, ports..."
+                className="flex-1"
+              />
+              <Button onClick={handleSend} disabled={isLoading}>
+                <Send className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+};
+
+export default ChatAgent;

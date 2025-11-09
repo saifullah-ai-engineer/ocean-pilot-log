@@ -1,0 +1,214 @@
+# ========================================
+# AI Captain - Configuration File
+# ========================================
+# Edit this file to customize module behavior,
+# API endpoints, and risk thresholds.
+
+# ========================================
+# Chat Agent Module
+# ========================================
+chat_agent:
+  enabled: true
+  
+  # AI Model Configuration
+  ai_provider: "lovable"  # Options: lovable, openai, gemini
+  model: "google/gemini-2.5-flash"
+  max_tokens: 1000
+  temperature: 0.7
+  
+  # System Prompt
+  system_prompt: |
+    You are an AI assistant to a ship captain.
+    Provide concise, clear, and actionable advice about maritime logistics,
+    shipping routes, port congestion, weather, ocean hazards, piracy risks,
+    and fuel efficiency. Always provide safety recommendations first.
+  
+  # API Endpoint (if using custom endpoint)
+  api_endpoint: "https://ai.gateway.lovable.dev/v1/chat/completions"
+  api_key_env: "LOVABLE_API_KEY"  # Environment variable name
+
+# ========================================
+# Hazard Detector Module
+# ========================================
+hazard_detector:
+  enabled: true
+  
+  # Risk Scoring Thresholds (%)
+  risk_levels:
+    low:
+      min: 0
+      max: 20
+      color: "green"
+    medium:
+      min: 20
+      max: 50
+      color: "yellow"
+    high:
+      min: 50
+      max: 100
+      color: "red"
+  
+  # Hazard Types Configuration
+  hazards:
+    piracy:
+      enabled: true
+      weight: 1.5  # Risk multiplier
+      api_endpoint: null  # Add piracy data API
+    
+    storm:
+      enabled: true
+      weight: 2.0
+      api_endpoint: null  # Connect to weather API
+    
+    shallow_water:
+      enabled: true
+      weight: 1.0
+      depth_threshold: 15  # meters
+    
+    port_congestion:
+      enabled: true
+      weight: 1.2
+      api_endpoint: null  # Add port congestion API
+  
+  # Update Intervals
+  refresh_interval: 300  # seconds (5 minutes)
+
+# ========================================
+# Weather & Ocean Conditions Module
+# ========================================
+weather:
+  enabled: true
+  
+  # Marine Weather API
+  api:
+    provider: "open-meteo"
+    base_url: "https://marine-api.open-meteo.com/v1/marine"
+    requires_key: false
+  
+  # Data Points to Fetch
+  parameters:
+    - wave_height
+    - wave_direction
+    - wind_wave_height
+    - wind_wave_direction
+    - ocean_current_velocity
+    - ocean_current_direction
+    - sea_level_height_msl
+  
+  # Alert Thresholds
+  alerts:
+    high_waves:
+      threshold: 4.0  # meters
+      enabled: true
+    
+    strong_winds:
+      threshold: 25  # knots
+      enabled: true
+    
+    dangerous_sea_state:
+      threshold: 5  # Douglas scale
+      enabled: true
+  
+  # Update Intervals
+  refresh_interval: 300  # seconds (5 minutes)
+  forecast_hours: 24
+
+# ========================================
+# Live Map Module
+# ========================================
+map:
+  enabled: true
+  
+  # Map Provider
+  provider: "mapbox"  # Options: mapbox, leaflet, google
+  
+  # Map Configuration
+  default_view:
+    center:
+      lat: 20
+      lon: 0
+    zoom: 2
+    projection: "globe"  # or "mercator"
+  
+  # AIS Vessel Tracking
+  ais:
+    enabled: true
+    api_endpoint: null  # Add AIS API endpoint here
+    api_key_env: "AIS_API_KEY"
+    update_interval: 60  # seconds (1 minute)
+  
+  # Map Features
+  features:
+    vessel_tracking: true
+    port_markers: true
+    route_visualization: true
+    hazard_zones: true
+    weather_overlay: false  # Enable for weather layer
+  
+  # Port Data
+  major_ports:
+    - name: "Singapore"
+      lat: 1.3521
+      lon: 103.8198
+      depth: 18
+    
+    - name: "Shanghai"
+      lat: 31.2304
+      lon: 121.4737
+      depth: 15
+    
+    - name: "Rotterdam"
+      lat: 51.9244
+      lon: 4.4777
+      depth: 20
+    
+    - name: "Hamburg"
+      lat: 53.5511
+      lon: 9.9937
+      depth: 17
+    
+    - name: "Los Angeles"
+      lat: 33.7405
+      lon: -118.2775
+      depth: 16
+    
+    - name: "Dubai"
+      lat: 25.2655
+      lon: 55.3090
+      depth: 15
+
+# ========================================
+# General Settings
+# ========================================
+general:
+  app_name: "AI Captain"
+  version: "1.0.0"
+  
+  # Logging
+  logging:
+    enabled: true
+    level: "info"  # debug, info, warn, error
+  
+  # Performance
+  cache_enabled: true
+  cache_ttl: 300  # seconds
+  
+  # Security
+  cors_origins:
+    - "http://localhost:8080"
+    - "https://lovable.app"
+
+# ========================================
+# API Keys (Use Environment Variables!)
+# ========================================
+# NEVER put actual API keys in this file.
+# Set them as environment variables:
+#
+# LOVABLE_API_KEY=your_key
+# AIS_API_KEY=your_key
+# MAPBOX_TOKEN=your_token
+# MARINE_API_KEY=your_key (if required)
+#
+# Then reference them as:
+# ${LOVABLE_API_KEY}
+# ========================================
