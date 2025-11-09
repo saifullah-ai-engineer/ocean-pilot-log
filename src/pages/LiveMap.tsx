@@ -1,11 +1,33 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ArrowLeft, Map as MapIcon, Ship, Navigation } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ArrowLeft, Ship, Navigation, Loader2, Map as MapIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import MapView from "@/components/MapView";
 
 const LiveMap = () => {
   const [selectedVessel, setSelectedVessel] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [routes, setRoutes] = useState<any[]>([]);
+  const { toast } = useToast();
+
+  // Form state
+  const [originLat, setOriginLat] = useState("63.3166");
+  const [originLng, setOriginLng] = useState("9.85");
+  const [destLat, setDestLat] = useState("35.6761");
+  const [destLng, setDestLng] = useState("139.6503");
+  const [vesselName, setVesselName] = useState("MV Ocean Pride");
+  const [vesselType, setVesselType] = useState("Container");
+  const [vesselLength, setVesselLength] = useState("300");
+  const [vesselBreadth, setVesselBreadth] = useState("40");
+  const [vesselDraught, setVesselDraught] = useState("15");
+  const [vesselSpeed, setVesselSpeed] = useState("18.5");
+  const [avoidPiracy, setAvoidPiracy] = useState(true);
+  const [maxFuel, setMaxFuel] = useState("1000");
 
   const vessels = [
     { id: "1", name: "MV Ocean Pride", lat: 1.3521, lon: 103.8198, status: "Active", speed: "18.5kn" },
@@ -14,11 +36,66 @@ const LiveMap = () => {
   ];
 
   const ports = [
-    { name: "Singapore", lat: 1.3521, lon: 103.8198 },
-    { name: "Hong Kong", lat: 22.3080, lon: 114.2250 },
-    { name: "Sydney", lat: -33.8650, lon: 151.2090 },
-    { name: "Shanghai", lat: 31.2304, lon: 121.4737 },
+    { name: "Singapore", lat: 1.3521, lon: 103.8198, depth: 18 },
+    { name: "Hong Kong", lat: 22.3080, lon: 114.2250, depth: 17 },
+    { name: "Sydney", lat: -33.8650, lon: 151.2090, depth: 14 },
+    { name: "Shanghai", lat: 31.2304, lon: 121.4737, depth: 15 },
+    { name: "Rotterdam", lat: 51.9244, lon: 4.4777, depth: 20 },
+    { name: "Hamburg", lat: 53.5511, lon: 9.9937, depth: 17 },
+    { name: "Dubai", lat: 25.2655, lon: 55.3090, depth: 15 },
+    { name: "Mumbai", lat: 18.9440, lon: 72.8230, depth: 15 },
+    { name: "Tokyo", lat: 35.6561, lon: 139.7514, depth: 15 },
+    { name: "Busan", lat: 35.0951, lon: 129.0104, depth: 16 },
   ];
+
+  const optimizeRoute = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('optimize-route', {
+        body: {
+          origin: {
+            lat: parseFloat(originLat),
+            lng: parseFloat(originLng)
+          },
+          destination: {
+            lat: parseFloat(destLat),
+            lng: parseFloat(destLng)
+          },
+          vessel: {
+            name: vesselName,
+            type: vesselType,
+            length_m: parseFloat(vesselLength),
+            breadth_m: parseFloat(vesselBreadth),
+            draught_m: parseFloat(vesselDraught),
+            speed_knots: parseFloat(vesselSpeed)
+          },
+          constraints: {
+            avoid_piracy: avoidPiracy,
+            max_fuel: parseFloat(maxFuel)
+          }
+        }
+      });
+
+      if (error) throw error;
+
+      if (data?.candidates) {
+        setRoutes(data.candidates.map((c: any) => c.coordinates || []));
+        toast({
+          title: "Routes Optimized",
+          description: `Found ${data.candidates.length} route option(s)`
+        });
+      }
+    } catch (error: any) {
+      console.error('Route optimization error:', error);
+      toast({
+        title: "Error",
+        description: error.message || "Failed to optimize route",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -42,6 +119,52 @@ const LiveMap = () => {
       {/* Content */}
       <div className="container mx-auto px-4 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+          {/* Route Optimizer Form */}
+          <Card className="lg:col-span-1 p-6 bg-card/80 backdrop-blur h-fit space-y-4">
+            <h2 className="text-lg font-bold mb-4">Route Optimizer</h2>
+            
+            <div className="space-y-2">
+              <Label>Origin (Lat, Lng)</Label>
+              <div className="flex gap-2">
+                <Input type="number" value={originLat} onChange={(e) => setOriginLat(e.target.value)} placeholder="Lat" />
+                <Input type="number" value={originLng} onChange={(e) => setOriginLng(e.target.value)} placeholder="Lng" />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Destination (Lat, Lng)</Label>
+              <div className="flex gap-2">
+                <Input type="number" value={destLat} onChange={(e) => setDestLat(e.target.value)} placeholder="Lat" />
+                <Input type="number" value={destLng} onChange={(e) => setDestLng(e.target.value)} placeholder="Lng" />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Vessel Name</Label>
+              <Input value={vesselName} onChange={(e) => setVesselName(e.target.value)} />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Draught (m)</Label>
+              <Input type="number" value={vesselDraught} onChange={(e) => setVesselDraught(e.target.value)} />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Speed (knots)</Label>
+              <Input type="number" value={vesselSpeed} onChange={(e) => setVesselSpeed(e.target.value)} />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Max Fuel (tons)</Label>
+              <Input type="number" value={maxFuel} onChange={(e) => setMaxFuel(e.target.value)} />
+            </div>
+
+            <Button onClick={optimizeRoute} disabled={loading} className="w-full">
+              {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Navigation className="mr-2 h-4 w-4" />}
+              Optimize Route
+            </Button>
+          </Card>
+
           {/* Vessel List Sidebar */}
           <Card className="lg:col-span-1 p-6 bg-card/80 backdrop-blur h-fit">
             <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
@@ -95,33 +218,9 @@ const LiveMap = () => {
           </Card>
 
           {/* Map Display */}
-          <div className="lg:col-span-3 space-y-6">
-            <Card className="p-6 bg-card/80 backdrop-blur min-h-[600px] relative overflow-hidden">
-              {/* Placeholder Map - In production, integrate actual mapping library */}
-              <div className="absolute inset-0 bg-gradient-to-br from-ocean-deep via-ocean-dark to-ocean-mid">
-                <div className="absolute inset-0 opacity-20">
-                  <div className="absolute top-1/4 left-1/4 w-2 h-2 bg-primary rounded-full animate-pulse" />
-                  <div className="absolute top-1/3 left-1/2 w-2 h-2 bg-primary rounded-full animate-pulse delay-100" />
-                  <div className="absolute top-2/3 right-1/3 w-2 h-2 bg-accent rounded-full" />
-                </div>
-              </div>
-              
-              <div className="relative z-10 flex items-center justify-center h-full">
-                <div className="text-center space-y-4">
-                  <MapIcon className="h-16 w-16 text-primary mx-auto mb-4" />
-                  <h3 className="text-2xl font-bold">Interactive Map View</h3>
-                  <p className="text-muted-foreground max-w-md">
-                    Real-time vessel tracking and route visualization. 
-                    Connect to AIS data feed or integrate mapping library (Mapbox, Leaflet) for live updates.
-                  </p>
-                  <div className="pt-4">
-                    <Button variant="default" className="mr-2">
-                      <Navigation className="mr-2 h-4 w-4" />
-                      Initialize Map
-                    </Button>
-                  </div>
-                </div>
-              </div>
+          <div className="lg:col-span-2 space-y-6">
+            <Card className="p-6 bg-card/80 backdrop-blur min-h-[600px]">
+              <MapView ports={ports} routes={routes} selectedVesselId={selectedVessel} />
             </Card>
 
             {/* Legend */}

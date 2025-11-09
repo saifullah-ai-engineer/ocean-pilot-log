@@ -6,5 +6,8 @@ verify_jwt = false
 [functions.hazard-detection]
 verify_jwt = false
 
+[functions.optimize-route]
+verify_jwt = false
+
 [functions.ai-captain]
 verify_jwt = false
