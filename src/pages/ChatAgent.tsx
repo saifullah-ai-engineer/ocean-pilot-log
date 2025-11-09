@@ -12,7 +12,7 @@ const ChatAgent = () => {
   const [messages, setMessages] = useState<Array<{ role: string; content: string }>>([
     {
       role: "assistant",
-      content: "Welcome aboard! I'm your AI Captain assistant. Ask me about shipping routes, weather conditions, port congestion, or any maritime logistics questions."
+      content: "Welcome aboard! I'm your AI Captain assistant, your intelligent companion for maritime logistics, shipping routes, weather, and port management. Ask me anything about shipping routes, maritime hazards, weather, or port congestion. ⚓"
     }
   ]);
   const [input, setInput] = useState("");
@@ -27,8 +27,19 @@ const ChatAgent = () => {
     setIsLoading(true);
 
     try {
+      // Send conversation history (excluding first welcome message) for context
+      const conversationHistory = messages.slice(1).map(msg => ({
+        role: msg.role,
+        content: msg.content
+      }));
+      
+      conversationHistory.push(userMessage);
+      
       const { data, error } = await supabase.functions.invoke('ai-captain', {
-        body: { question: input }
+        body: { 
+          question: input,
+          messages: conversationHistory
+        }
       });
 
       if (error) throw error;
@@ -67,7 +78,7 @@ const ChatAgent = () => {
           </Link>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Ship className="h-6 w-6 text-primary" />
-            AI Captain Chat
+            AI Captain Chat Agent
           </h1>
           <div className="w-32" />
         </div>

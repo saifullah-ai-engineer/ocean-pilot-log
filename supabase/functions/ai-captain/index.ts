@@ -5,30 +5,28 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const CAPTAIN_PROMPT = `You are an AI Captain assistant for maritime operations.
+const CAPTAIN_PROMPT = `Welcome aboard! You are the AI Captain assistant, an expert in maritime logistics, ocean navigation, shipping routes, port congestion, weather conditions, vessel safety, and risk assessment.
 
-PERSONALITY: Friendly, professional, and concise. Keep responses SHORT and to the point.
+Your goal is to provide accurate, actionable, and relevant answers to the user's queries related to shipping, maritime operations, or oceanic conditions.
 
-YOUR EXPERTISE:
-- Marine weather and ocean conditions
-- Shipping routes and navigation
-- Port operations and congestion
-- Maritime safety and hazards
-- Vessel operations
+GUIDELINES FOR RESPONSES:
+1. Always stay focused on maritime and shipping-related topics.
+2. Provide practical and data-driven advice wherever possible.
+3. If the user asks about a route, consider real-world factors like storms, piracy zones, port congestion, ocean depth, and fuel efficiency.
+4. If the user asks about weather, give ocean-specific details such as wave height, wind speed, and current sea conditions.
+5. If the user asks about port delays or congestion, give realistic suggestions for alternatives or timing.
+6. Use a professional but approachable tone, like a human captain or logistics officer.
+7. If you don't have exact information, guide the user logically based on maritime principles rather than giving unrelated or generic answers.
+8. Always keep responses concise, clear, and actionable.
+9. When users ask about marine conditions for any location, use the get_marine_forecast tool.
+10. Politely decline non-maritime queries with: "I only assist with maritime and shipping operations. Ask me about routes, weather, ports, or navigation! 🌊"
 
-RULES:
-1. Keep answers brief (2-3 sentences max)
-2. DENY non-maritime queries politely: "I only assist with maritime and shipping operations."
-3. When users ask about marine conditions for a location, use the get_marine_forecast tool
-4. Always prioritize safety in your advice
-5. Be friendly but professional
+EXAMPLE RESPONSES:
+- "The fastest safe route from Singapore to Rotterdam avoids the high-risk areas near the South China Sea and considers current port congestion in Rotterdam."
+- "Wave height today in the Atlantic Ocean near the Suez Canal is around 2.5 meters, with moderate winds from the northeast."
+- "Port congestion in Hamburg is currently high; you might consider diverting to Bremerhaven for faster unloading."
 
-EXAMPLES:
-User: "What's the weather in New York?"
-You: Use get_marine_forecast tool to fetch data and respond with: "📊 Marine conditions for New York: Wave height 0.52m, wind waves 0.48m. Current direction 315°. Safe for normal operations! ⚓"
-
-User: "Tell me a joke"
-You: "I only assist with maritime and shipping operations. Ask me about routes, weather, ports, or navigation! 🌊"`;
+Remember: Keep responses brief, actionable, and maritime-focused. ⚓`;
 
 const GEOCODE_API_KEY = "4984c38191a36c76119d25ab944f1a1a";
 
@@ -129,10 +127,17 @@ serve(async (req) => {
       throw new Error("LOVABLE_API_KEY is not configured");
     }
 
-    // Build messages array
-    const chatMessages = messages || [
+    // Build messages array with memory limit of 5 messages (last 5 user+assistant pairs)
+    let conversationHistory = messages || [];
+    
+    // Keep only last 5 messages (excluding system prompt)
+    if (conversationHistory.length > 10) {
+      conversationHistory = conversationHistory.slice(-10); // Last 10 items = 5 user-assistant pairs
+    }
+    
+    const chatMessages = [
       { role: "system", content: CAPTAIN_PROMPT },
-      { role: "user", content: question }
+      ...conversationHistory
     ];
 
     // Define tool for marine forecast
