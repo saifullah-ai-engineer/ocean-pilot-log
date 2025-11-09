@@ -8,51 +8,51 @@ const About = () => {
     {
       name: "Saif Ullah",
       role: "Lead AI Engineer",
-      linkedin: "https://www.linkedin.com/in/saif-ullah-ai-engineer"
+      linkedin: "https://www.linkedin.com/in/saif-ullah-ai-engineer",
     },
     {
       name: "Owais Ahmad",
       role: "Backend Developer",
-      linkedin: "https://www.linkedin.com/in/owais-ahmad-4aa6a028a/"
+      linkedin: "https://www.linkedin.com/in/owais-ahmad-4aa6a028a/",
     },
     {
       name: "Laiba Khalid",
       role: "Frontend Developer",
-      linkedin: "https://www.linkedin.com/in/laiba-khalid-2858362b4"
+      linkedin: "https://www.linkedin.com/in/laiba-khalid-2858362b4",
     },
     {
       name: "Zareen Fatima",
       role: "Data & Model Engineer",
-      linkedin: "https://www.linkedin.com/in/zareen-fatima-596552283/"
+      linkedin: "https://www.linkedin.com/in/zareen-fatima-596552283/",
     },
     {
       name: "Hassan Ashraf",
       role: "UI/UX Designer",
-      linkedin: "https://www.linkedin.com/in/hassan-ashraf"
-    }
+      linkedin: "https://www.linkedin.com/in/hassan-ashraf-89448427b",
+    },
   ];
 
   const features = [
     {
       icon: MessageSquare,
       title: "Chat Agent",
-      description: "Ask questions like \"What's the best route from Dubai to Rotterdam today?\""
+      description: 'Ask questions like "What\'s the best route from Dubai to Rotterdam today?"',
     },
     {
       icon: AlertTriangle,
       title: "Hazard Detector",
-      description: "Shows real-time maritime risks (storm, piracy, depth issues) with percentage risk levels"
+      description: "Shows real-time maritime risks (storm, piracy, depth issues) with percentage risk levels",
     },
     {
       icon: Cloud,
       title: "Live Weather",
-      description: "Displays current ocean wave height, depth, and conditions based on live data"
+      description: "Displays current ocean wave height, depth, and conditions based on live data",
     },
     {
       icon: Map,
       title: "Live Map",
-      description: "Tracks ship location and routes in real time"
-    }
+      description: "Tracks ship location and routes in real time",
+    },
   ];
 
   return (
@@ -90,15 +90,15 @@ const About = () => {
           <div className="text-center space-y-4">
             <h2 className="text-4xl font-bold text-foreground">How It Works</h2>
             <p className="text-lg text-muted-foreground max-w-3xl mx-auto">
-              AI Captain helps optimize global shipping routes by predicting hazards, weather, and congestion using AI. 
+              AI Captain helps optimize global shipping routes by predicting hazards, weather, and congestion using AI.
               It reduces human workload, fuel cost, and emissions — making maritime logistics smarter and safer.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-5xl mx-auto">
             {features.map((feature, index) => (
-              <Card 
-                key={index} 
+              <Card
+                key={index}
                 className="bg-card/50 backdrop-blur-sm border-border/50 hover:border-teal-bright/50 transition-all duration-300 hover:shadow-glow"
               >
                 <CardHeader>
@@ -110,9 +110,7 @@ const About = () => {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-base">
-                    {feature.description}
-                  </CardDescription>
+                  <CardDescription className="text-base">{feature.description}</CardDescription>
                 </CardContent>
               </Card>
             ))}
@@ -123,21 +121,22 @@ const About = () => {
         <section className="space-y-8 animate-fade-in delay-200">
           <div className="text-center space-y-4">
             <h2 className="text-4xl font-bold text-foreground">Meet the Crew</h2>
-            <p className="text-lg text-muted-foreground">
-              The talented team behind AI Captain
-            </p>
+            <p className="text-lg text-muted-foreground">The talented team behind AI Captain</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
             {teamMembers.map((member, index) => (
-              <Card 
+              <Card
                 key={index}
                 className="bg-card/50 backdrop-blur-sm border-border/50 hover:border-teal-bright/50 transition-all duration-300 hover:shadow-glow hover:scale-105 group"
               >
                 <CardHeader className="space-y-4">
                   <div className="w-24 h-24 mx-auto bg-gradient-to-br from-primary to-teal-glow rounded-full flex items-center justify-center">
                     <span className="text-3xl font-bold text-primary-foreground">
-                      {member.name.split(' ').map(n => n[0]).join('')}
+                      {member.name
+                        .split(" ")
+                        .map((n) => n[0])
+                        .join("")}
                     </span>
                   </div>
                   <div className="text-center space-y-2">
@@ -147,7 +146,10 @@ const About = () => {
                 </CardHeader>
                 <CardContent className="flex justify-center">
                   <a href={member.linkedin} target="_blank" rel="noopener noreferrer">
-                    <Button variant="outline" className="gap-2 group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+                    <Button
+                      variant="outline"
+                      className="gap-2 group-hover:bg-primary group-hover:text-primary-foreground transition-colors"
+                    >
                       <Linkedin className="w-4 h-4" />
                       LinkedIn
                     </Button>
