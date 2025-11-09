@@ -30,7 +30,6 @@ const LiveMap = () => {
   const [vesselType, setVesselType] = useState("Container");
   const [vesselLength, setVesselLength] = useState("300");
   const [vesselBreadth, setVesselBreadth] = useState("40");
-  const [vesselDraught, setVesselDraught] = useState("15");
   const [vesselSpeed, setVesselSpeed] = useState("18.5");
   const [avoidPiracy, setAvoidPiracy] = useState(true);
   const [maxFuel, setMaxFuel] = useState("1000");
@@ -89,7 +88,7 @@ const LiveMap = () => {
             type: vesselType,
             length_m: parseFloat(vesselLength),
             breadth_m: parseFloat(vesselBreadth),
-            draught_m: parseFloat(vesselDraught),
+            draught_m: 15, // Default draught
             speed_knots: parseFloat(vesselSpeed)
           },
           constraints: {
@@ -167,11 +166,6 @@ const LiveMap = () => {
             <div className="space-y-2">
               <Label>Vessel Name</Label>
               <Input value={vesselName} onChange={(e) => setVesselName(e.target.value)} />
-            </div>
-
-            <div className="space-y-2">
-              <Label>Draught (m)</Label>
-              <Input type="number" value={vesselDraught} onChange={(e) => setVesselDraught(e.target.value)} />
             </div>
 
             <div className="space-y-2">
