@@ -78,7 +78,7 @@ const Index = () => {
               <Link to="#modules">Get Started</Link>
             </Button>
             <Button size="lg" variant="outline" asChild>
-              <a href="#about">Learn More</a>
+              <Link to="/about">About & Team</Link>
             </Button>
           </div>
 
@@ -204,9 +204,12 @@ const Index = () => {
             <Ship className="h-6 w-6 text-primary" />
             <span className="text-lg font-bold">AI CAPTAIN</span>
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground mb-3">
             Maritime Logistics Control Tower • Powered by AI
           </p>
+          <Link to="/about" className="text-sm text-primary hover:underline">
+            About & Team
+          </Link>
         </div>
       </footer>
     </div>

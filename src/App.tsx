@@ -8,6 +8,7 @@ import ChatAgent from "./pages/ChatAgent";
 import HazardDetector from "./pages/HazardDetector";
 import WeatherConditions from "./pages/WeatherConditions";
 import LiveMap from "./pages/LiveMap";
+import About from "./pages/About";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -24,6 +25,7 @@ const App = () => (
           <Route path="/hazard-detector" element={<HazardDetector />} />
           <Route path="/weather" element={<WeatherConditions />} />
           <Route path="/map" element={<LiveMap />} />
+          <Route path="/about" element={<About />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
