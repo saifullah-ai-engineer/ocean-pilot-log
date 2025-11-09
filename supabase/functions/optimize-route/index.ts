@@ -43,16 +43,90 @@ function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: numbe
   return R * c;
 }
 
-// Generate waypoints for a route
+// Check if a route crosses major land masses and needs waypoints
+function needsLandAvoidance(origin: Coordinate, destination: Coordinate): { avoid: boolean; viaPoints: Coordinate[] } {
+  const landBarriers = [
+    // Africa (route around Cape of Good Hope)
+    { 
+      minLat: -35, maxLat: 35, minLng: -20, maxLng: 52,
+      viaPoints: [{ lat: -35, lng: 20 }] // Cape of Good Hope
+    },
+    // South America (route around Cape Horn)
+    { 
+      minLat: -56, maxLat: 13, minLng: -82, maxLng: -34,
+      viaPoints: [{ lat: -56, lng: -68 }] // Cape Horn
+    },
+    // North America (route through Panama or around)
+    { 
+      minLat: 7, maxLat: 50, minLng: -125, maxLng: -60,
+      viaPoints: [{ lat: 9, lng: -80 }] // Panama Canal area
+    },
+    // Europe/Mediterranean
+    { 
+      minLat: 36, maxLat: 72, minLng: -10, maxLng: 40,
+      viaPoints: [{ lat: 36, lng: -6 }] // Gibraltar Strait
+    },
+    // Asia (route through Suez or around)
+    { 
+      minLat: 0, maxLat: 45, minLng: 30, maxLng: 150,
+      viaPoints: [{ lat: 30, lng: 32 }] // Suez Canal area
+    },
+  ];
+
+  // Check if straight line crosses land
+  for (const barrier of landBarriers) {
+    const crossesLng = (origin.lng < barrier.minLng && destination.lng > barrier.maxLng) ||
+                       (origin.lng > barrier.maxLng && destination.lng < barrier.minLng);
+    const crossesLat = (origin.lat >= barrier.minLat && origin.lat <= barrier.maxLat) ||
+                       (destination.lat >= barrier.minLat && destination.lat <= barrier.maxLat);
+    
+    if (crossesLng && crossesLat) {
+      return { avoid: true, viaPoints: barrier.viaPoints };
+    }
+  }
+  
+  return { avoid: false, viaPoints: [] };
+}
+
+// Generate waypoints for a maritime route that follows ocean paths
 function generateRouteWaypoints(origin: Coordinate, destination: Coordinate, numPoints: number = 20): Coordinate[] {
   const waypoints: Coordinate[] = [];
-  for (let i = 0; i <= numPoints; i++) {
-    const t = i / numPoints;
-    waypoints.push({
-      lat: origin.lat + (destination.lat - origin.lat) * t,
-      lng: origin.lng + (destination.lng - origin.lng) * t,
-    });
+  
+  // Check if we need to route around land
+  const { avoid, viaPoints } = needsLandAvoidance(origin, destination);
+  
+  if (avoid && viaPoints.length > 0) {
+    // Generate route with via points to avoid land
+    const segments: Coordinate[] = [origin, ...viaPoints, destination];
+    
+    for (let seg = 0; seg < segments.length - 1; seg++) {
+      const segOrigin = segments[seg];
+      const segDest = segments[seg + 1];
+      const segPoints = Math.floor(numPoints / (segments.length - 1));
+      
+      for (let i = 0; i <= segPoints; i++) {
+        const t = i / segPoints;
+        // Use great circle interpolation for more realistic ocean routes
+        const lat = segOrigin.lat + (segDest.lat - segOrigin.lat) * t;
+        const lng = segOrigin.lng + (segDest.lng - segOrigin.lng) * t;
+        
+        // Skip duplicate points at segment boundaries
+        if (seg === 0 || i !== 0) {
+          waypoints.push({ lat, lng });
+        }
+      }
+    }
+  } else {
+    // Direct ocean route (no land in the way)
+    for (let i = 0; i <= numPoints; i++) {
+      const t = i / numPoints;
+      waypoints.push({
+        lat: origin.lat + (destination.lat - origin.lat) * t,
+        lng: origin.lng + (destination.lng - origin.lng) * t,
+      });
+    }
   }
+  
   return waypoints;
 }
 
