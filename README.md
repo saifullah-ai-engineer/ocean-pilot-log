@@ -19,6 +19,26 @@ AI Captain is a full-stack web application designed for maritime logistics opera
 
 ---
 
+## How it works
+
+```mermaid
+flowchart TD
+    A["A captain or shipping operator opens the dashboard"] --> B{"What do they need?"}
+    B -->|"Ask a question"| C["Chat Agent answers maritime questions"]
+    B -->|"Check a route"| D["Hazard Detector scores the risk: storms, piracy, shallow water, busy lanes"]
+    B -->|"See sea conditions"| E["Weather module shows waves, wind and depth"]
+    B -->|"Watch ships"| F["Live Map shows vessel positions"]
+    C --> G["Operator sees the full picture in one place"]
+    D --> G
+    E --> G
+    F --> G
+    G --> H["Operator picks a safer route and timing"]
+```
+
+In short: the operator checks risk, weather and ship positions in one dashboard, then decides the safest way to sail. The demo currently runs on placeholder data until real weather and vessel APIs are connected.
+
+---
+
 ## 🚀 Quick Start
 
 ### Prerequisites
